@@ -143,7 +143,7 @@ export default function Backlog() {
               <dt className="muted">Decisiones humanas</dt><dd style={{ margin: 0 }}>{backlog.decisions.length}</dd>
             </dl>
             <details style={{ marginTop: 12 }}><summary>Instrucciones enviadas al modelo (prompt de sistema)</summary><pre style={{ whiteSpace: 'pre-wrap', fontSize: 13, background: '#f4f5f3', padding: 12, borderRadius: 8 }}>{backlog.evidence.systemPrompt}</pre></details>
-            <details style={{ marginTop: 8 }}><summary>Respuestas reales del modelo ({backlog.evidence.calls.length})</summary>{backlog.evidence.calls.length ? backlog.evidence.calls.map((c, i) => <div key={i} style={{ marginTop: 8 }}><strong>{c.finding}</strong> {c.ok ? <span className="badge good">válida</span> : <span className="badge bad">descartada</span>} {c.problems.join('; ')}<pre style={{ whiteSpace: 'pre-wrap', fontSize: 12, background: '#f4f5f3', padding: 10, borderRadius: 8, overflowX: 'auto' }}>{c.response || '(sin respuesta)'}</pre></div>) : <p className="muted">No hubo llamadas al modelo.</p>}</details>
+            <details style={{ marginTop: 8 }}><summary>Respuestas reales del modelo y datos de entrada ({backlog.evidence.calls.length})</summary>{backlog.evidence.calls.length ? backlog.evidence.calls.map((c, i) => <div key={i} style={{ marginTop: 8 }}><strong>{c.finding}</strong> {c.ok ? <span className="badge good">válida</span> : <span className="badge bad">descartada</span>} {c.problems.join('; ')}{c.input && <><span className="muted small">Entrada enviada (anonimizada):</span><pre style={{ whiteSpace: 'pre-wrap', fontSize: 12, background: '#f4f5f3', padding: 10, borderRadius: 8, overflowX: 'auto' }}>{c.input}</pre></>}<span className="muted small">Respuesta del modelo:</span><pre style={{ whiteSpace: 'pre-wrap', fontSize: 12, background: '#f4f5f3', padding: 10, borderRadius: 8, overflowX: 'auto' }}>{c.response || '(sin respuesta)'}</pre></div>) : <p className="muted">No hubo llamadas al modelo.</p>}</details>
             <details style={{ marginTop: 8 }}><summary>Registro de decisiones ({backlog.decisions.length})</summary>{backlog.decisions.length ? <ul>{backlog.decisions.map((d, i) => <li key={i}>{new Date(d.at).toLocaleString('es-EC')} · {d.itemId} · {d.action}</li>)}</ul> : <p className="muted">Aún no hay decisiones.</p>}</details>
           </section>
         </div>
@@ -171,6 +171,8 @@ function StoryCard({ item, onDecide }) {
         <span className="badge neutral">{item.category}</span>
       </header>
       <p className="muted small">Hallazgo <strong>{item.findingCode}</strong>: {item.findingTitle} · Prioridad: {item.priorityBasis}</p>
+      {item.recommendation && <p style={{ marginTop: 8 }}><strong>Recomendación:</strong> {item.recommendation}</p>}
+      {item.aiPriority && <p className="muted small" style={{ marginTop: 4 }}>Prioridad sugerida por la IA: <strong>{item.aiPriority}</strong>{item.aiPriority !== item.priority ? ` · difiere de la calculada (${item.priority}); se mantiene la calculada con datos, revísala.` : ' · coincide con la calculada.'}</p>}
       <p className="as" style={{ marginTop: 8 }}>Como <strong>{item.story.como}</strong>, quiero <strong>{item.story.quiero}</strong>, para <strong>{item.story.para}</strong>.</p>
       <h4 style={{ margin: '12px 0 0', fontSize: '0.9rem' }}>Tareas técnicas</h4>
       <ul>{item.tasks.map((t) => <li key={t.code}><strong>{t.code}</strong> {t.title}{t.detail && <span className="muted"> — {t.detail}</span>}</li>)}</ul>

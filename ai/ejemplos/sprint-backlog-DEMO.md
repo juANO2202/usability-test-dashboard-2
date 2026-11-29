@@ -3,13 +3,13 @@
 > **DATOS DE DEMOSTRACIÓN.** Los resultados de esta evaluación son ficticios y no deben citarse como evidencia real.
 
 - **Evaluación:** Usability Test Dashboard – evaluación inicial (DEMO)
-- **Generado:** 29 nov 2026, 10:53 a. m.
+- **Generado:** 29 nov 2026, 11:48 a. m.
 - **Motor:** IA local (qwen2.5:3b)
 - **Datos:** DEMOSTRACIÓN (ficticios, no son resultados reales)
 
 ## Resumen
 
-El puntaje SUS es de 49.4. Se identificaron tres hallazgos prioritarios: H-04 con contraste insuficiente, H-05 sin estado de error y mensaje de fallo de datos, y H-08 sin confirmación de guardar registro. Hallazgo H-07 tiene baja prioridad.
+El puntaje SUS de 49.4 indica una mala experiencia de usuario. La tasa de éxito en la tarea fue del 39.6%, lo que sugiere que los participantes tuvieron dificultades significativas. La mediana de tiempo de 129.5 segundos también indica que los usuarios estaban ocupados y posiblemente frustrados. Los hallazgos prioritarios no se mencionan, pero sugieren que hay problemas significativos que deben ser resueltos. Hallazgos priorizados: H-04 (Texto gris sobre fondo blanco con contraste insuficiente); H-05 (No hay estado vacío ni mensaje cuando fallan los datos); H-07 (No hay confirmación al guardar un registro).
 
 ## Métricas de la evaluación
 
@@ -26,113 +26,116 @@ El puntaje SUS es de 49.4. Se identificaron tres hallazgos prioritarios: H-04 co
 
 | ID | Prioridad | Hallazgo | Categoría | Origen |
 |---|---|---|---|---|
-| HU-01 | Media | H-04 | Accesibilidad | IA |
-| HU-02 | Media | H-05 | Navegación | IA |
-| HU-03 | Baja | H-07 | Rendimiento | IA |
-| HU-04 | Baja | H-08 | Rendimiento | IA |
+| HU-01 | Media | H-04 | Rendimiento | IA |
+| HU-02 | Media | H-05 | Retroalimentación | IA |
+| HU-03 | Baja | H-07 | Navegación | IA |
+| HU-04 | Baja | H-08 | Etiquetado y contenido | IA |
 
-## HU-01 · Encontrar y corregir tareas con texto de baja legibilidad
+## HU-01 · Identificar y mejorar la tarea con menor tasa de éxito
 
 - **Prioridad:** Media (severidad 3 × 4/8 participantes afectados = 1.5)
 - **Hallazgo vinculado:** H-04 – Texto gris sobre fondo blanco con contraste insuficiente
-- **Categoría:** Accesibilidad
+- **Categoría:** Rendimiento
+
+- **Recomendación:** Corregir el contraste de los textos para mejorar la legibilidad.
+- **Prioridad sugerida por la IA:** Media
 
 **Historia de usuario**
 
-Como moderador de usabilidad que busca mejorar la accesibilidad de la herramienta, quiero Encontrar y corregir tareas con texto de baja legibilidad, para Asegurar que todos los participantes puedan leer y entender los elementos de la interfaz.
+Como Evaluador de usabilidad que busca tareas con baja tasa de éxito, quiero Identificar y mejorar la tarea con menor tasa de éxito, para Aumentar la satisfacción del usuario y mejorar la tasa de éxito de la tarea.
 
 **Tareas técnicas**
 
-- [ ] **T-01.1** Identificar tareas con texto de baja legibilidad — Localizar las tareas que tienen texto de color gris claro sobre fondo blanco con relación de contraste menor a 4,5:1
-- [ ] **T-01.2** Corregir el texto de baja legibilidad — Cambiar el color del texto a un color de texto más claro que el fondo para mejorar el contraste
-- [ ] **T-01.3** Revisar el cambio de color — Verificar que el cambio de color no afecte la legibilidad de los elementos de texto en pantallas pequeñas
-- [ ] **T-01.4** Revisar el cambio de color en diferentes pantallas — Verificar que el cambio de color no afecte la legibilidad de los elementos de texto en pantallas grandes y pequeñas
+- [ ] **T-01.1** Identificar la tarea con la menor tasa de éxito — Busca la tarea con la menor tasa de éxito (50%) y el mayor número de errores (1.75)
+- [ ] **T-01.2** Corregir el contraste de los textos — Aumenta el contraste de los textos para mejorar su legibilidad
+- [ ] **T-01.3** Revisar y confirmar el cambio de contraste — Verifica que el cambio de contraste no afecte la funcionalidad y legibilidad de la tarea
+- [ ] **T-01.4** Reevaluar la tarea después del cambio — Reevalúa la tarea para asegurar que su tasa de éxito y satisfacción de usuario han mejorado
 
 **Criterios de aceptación**
 
-1. Dado un elemento de texto en la herramienta de usabilidad, cuando su relación de contraste con el fondo es menor a 4,5:1, entonces su legibilidad debe mejorar
-2. Dado un elemento de texto en la herramienta de usabilidad, cuando su relación de contraste con el fondo es menor a 4,5:1, entonces su legibilidad debe ser igual o mejor en pantallas grandes y pequeñas
-3. Dado un elemento de texto en la herramienta de usabilidad, cuando su relación de contraste con el fondo es menor a 4,5:1, entonces su legibilidad debe ser igual o mejor en pantallas de diferentes tamaños
-4. Dado un elemento de texto en la herramienta de usabilidad, cuando su relación de contraste con el fondo es menor a 4,5:1, entonces su legibilidad debe ser igual o mejor en pantallas de diferentes tamaños y resoluciones
+1. Dado un evaluador de usabilidad que busca la tarea con la menor tasa de éxito (50%) y el mayor número de errores (1.75) cuando identifica la tarea, entonces la tarea se identifica correctamente.
+2. Dado un evaluador de usabilidad que identifica la tarea con la menor tasa de éxito, cuando corrige el contraste de los textos, entonces el contraste de los textos es mayor que 4,5:1.
+3. Dado un evaluador de usabilidad que corrige el contraste de los textos, cuando revisa y confirma el cambio, entonces el cambio de contraste no afecta la funcionalidad ni la legibilidad de la tarea.
+4. Dado un evaluador de usabilidad que reevalúa la tarea después del cambio, cuando la tarea se reevalúa, entonces la tasa de éxito de la tarea es mayor que 50% y la satisfacción de usuario es mayor que 3.5.
 
-**Justificación (datos):** Asegurar que todos los participantes puedan leer y entender los elementos de la interfaz, especialmente en pantallas pequeñas, es crucial para garantizar la accesibilidad y la satisfacción del usuario.
+**Justificación (datos):** La tarea con la menor tasa de éxito (50%) y el mayor número de errores (1.75) debe ser identificada y corregida. El contraste de los textos debe ser aumentado para mejorar la legibilidad, lo que debería mejorar la tasa de éxito y la satisfacción de usuario. Los criterios de aceptación aseguran que el cambio no afecta la funcionalidad ni la legibilidad de la tarea.
 
-## HU-02 · el dashboard muestre un mensaje de advertencia cuando no hay datos para mostrar
+## HU-02 · Obtener retroalimentación clara cuando no hay datos disponibles en el dashboard
 
 - **Prioridad:** Media (severidad 3 × 4/8 participantes afectados = 1.5)
 - **Hallazgo vinculado:** H-05 – No hay estado vacío ni mensaje cuando fallan los datos
-- **Categoría:** Navegación
+- **Categoría:** Retroalimentación
+
+- **Recomendación:** Corregir la retroalimentación para indicar que no hay datos disponibles.
+- **Prioridad sugerida por la IA:** Media
 
 **Historia de usuario**
 
-Como Evaluador de usabilidad que busca soluciones rápidas, quiero el dashboard muestre un mensaje de advertencia cuando no hay datos para mostrar, para evitar confusión y ayudar a los usuarios a entender que algo está en proceso o no hay datos disponibles.
+Como Evaluador de usabilidad que utiliza la aplicación para registrar pruebas de usabilidad, quiero Obtener retroalimentación clara cuando no hay datos disponibles en el dashboard, para Evitar confusiones y garantizar que los participantes comprendan que no hay datos para analizar.
 
 **Tareas técnicas**
 
-- [ ] **T-02.1** Crear un mensaje de advertencia en el dashboard — Generar un mensaje que indique que no hay datos disponibles para mostrar en el dashboard
-- [ ] **T-02.2** Implementar el mensaje de advertencia en la página de gráficos vacíos — Insertar el mensaje de advertencia en la página del dashboard cuando no hay datos para mostrar
+- [ ] **T-02.1** Corregir la retroalimentación para indicar que no hay datos disponibles — Añadir un mensaje o estado vacío que indique que no hay datos disponibles en el dashboard de resultados de pruebas de usabilidad.
+- [ ] **T-02.2** Actualizar la retroalimentación para informar sobre la ausencia de datos — Modificar la retroalimentación para que muestre un mensaje que indique que no hay datos disponibles para analizar, evitando confusiones entre los participantes.
 
 **Criterios de aceptación**
 
-1. Dado que el dashboard muestra gráficos vacíos sin explicación, cuando no hay datos para mostrar, entonces debe mostrar un mensaje de advertencia indicando que no hay datos disponibles para mostrar
-2. Dado que el dashboard muestra gráficos vacíos sin explicación, cuando no hay datos para mostrar, entonces el mensaje de advertencia debe ser visible y legible para los usuarios
-3. Dado que el dashboard muestra gráficos vacíos sin explicación, cuando no hay datos para mostrar, entonces el mensaje de advertencia debe incluir información sobre cómo recuperarse de este estado
-4. Dado que el dashboard muestra gráficos vacíos sin explicación, cuando no hay datos para mostrar, entonces el mensaje de advertencia debe ser visible en todas las páginas del dashboard
+1. Dado que un evaluador de usabilidad intenta visualizar los resultados de una prueba de usabilidad en la aplicación
+2. Cuando no hay datos disponibles en el dashboard de resultados de pruebas de usabilidad
+3. Entonces el dashboard mostrará un mensaje o estado vacío indicando que no hay datos disponibles para analizar.
 
-**Justificación (datos):** El hallazgo H-05 (severidad 3) afectó a 4 de 8 participantes; en la tarea T3 la tasa de éxito fue 50% y la mediana de tiempo 111.5 s.
+**Justificación (datos):** La retroalimentación actual puede causar confusión entre los participantes, ya que no se especifica que no hay datos disponibles. Esto puede llevar a errores de interpretación y malas decisiones en la investigación de usabilidad.
 
-## HU-03 · el sistema muestre una confirmación visual al guardar un registro
+## HU-03 · Garantizar que los cambios en los registros se reflejen visualmente y no se vuelvan a guardar accidentalmente
 
 - **Prioridad:** Baja (severidad 2 × 3/8 participantes afectados = 0.75)
 - **Hallazgo vinculado:** H-07 – No hay confirmación al guardar un registro
-- **Categoría:** Rendimiento
+- **Categoría:** Navegación
+
+- **Recomendación:** Corregir la navegación para confirmar el guardado de registros.
+- **Prioridad sugerida por la IA:** Alta (difiere de la calculada; se mantiene la calculada con datos)
 
 **Historia de usuario**
 
-Como moderador de usabilidad que registra resultados de pruebas, quiero el sistema muestre una confirmación visual al guardar un registro, para evitar que los participantes vuelvan a presionar el botón y duplicen los registros.
+Como Evaluador de usabilidad que registra resultados de una tarea, quiero Garantizar que los cambios en los registros se reflejen visualmente y no se vuelvan a guardar accidentalmente, para Evitar que los participantes vean guardados duplicados y pierdan tiempo en tareas innecesarias.
 
 **Tareas técnicas**
 
-- [ ] **T-03.1** Implementar una confirmación visual al guardar un registro — Crear un mensaje de confirmación visible en la pantalla después de guardar un registro
-- [ ] **T-03.2** Ajustar el tiempo de espera después de guardar un registro — Incrementar el tiempo de espera después de guardar un registro para dar tiempo al moderador de leer el mensaje de confirmación
+- [ ] **T-03.1** Añadir un mensaje de confirmación visual al guardar un registro — Implementar un mensaje de confirmación que aparezca en pantalla después de guardar un registro, indicando que los cambios se han guardado correctamente.
+- [ ] **T-03.2** Ajustar la navegación para que aparezca el mensaje de confirmación — Modificar la navegación para que el mensaje de confirmación aparezca en la parte superior de la pantalla después de guardar un registro, facilitando su visualización.
 
 **Criterios de aceptación**
 
-1. Dado que el sistema muestra una confirmación visual al guardar un registro, cuando un moderador presiona el botón de guardar, entonces el moderador ve el mensaje de confirmación en la pantalla
-2. Dado que el sistema tiene un tiempo de espera después de guardar un registro, cuando un moderador presiona el botón de guardar, entonces el moderador tiene tiempo para leer el mensaje de confirmación
+1. Dado un participante que registra un resultado en la aplicación de pruebas de usabilidad, cuando presiona el botón de guardar, entonces debería aparecer un mensaje de confirmación visual que indique que los cambios se han guardado correctamente.
+2. Dado un participante que registra un resultado en la aplicación de pruebas de usabilidad, cuando presiona el botón de guardar, entonces el mensaje de confirmación debería aparecer en la parte superior de la pantalla para que sea fácil de visualizar.
 
-**Justificación (datos):** El hallazgo H-07 (severidad 2) afectó a 3 de 8 participantes; en la tarea T2 la tasa de éxito fue 50% y la mediana de tiempo 141.5 s.
+**Justificación (datos):** El hallazgo indica que los participantes estaban volviendo a presionar el botón de guardar debido a la falta de confirmación visual. Añadir un mensaje de confirmación visual y ajustar la navegación para que este mensaje aparezca en la parte superior de la pantalla resolverá este problema y mejorará la experiencia del usuario.
 
-## HU-04 · Identificar el hallazgo de mayor severidad de manera clara y accesible
+## HU-04 · la aplicación tenga un sistema de etiquetado de severidad que incluya texto descriptivo para mejorar la accesibilidad
 
 - **Prioridad:** Baja (severidad 2 × 3/8 participantes afectados = 0.75)
 - **Hallazgo vinculado:** H-08 – La severidad solo se distingue por color
-- **Categoría:** Rendimiento
+- **Categoría:** Etiquetado y contenido
+
+- **Recomendación:** Implementar un sistema de etiquetado de severidad que incluya texto descriptivo.
+- **Prioridad sugerida por la IA:** Alta (difiere de la calculada; se mantiene la calculada con datos)
 
 **Historia de usuario**
 
-Como moderador de usabilidad que necesita identificar y priorizar hallazgos de usabilidad, quiero Identificar el hallazgo de mayor severidad de manera clara y accesible, para Garantizar que todos los hallazgos de usabilidad sean entendibles y accesibles para todos los participantes.
+Como evaluador de usabilidad que busca mejorar la accesibilidad de la aplicación, quiero la aplicación tenga un sistema de etiquetado de severidad que incluya texto descriptivo para mejorar la accesibilidad, para los participantes de pruebas de usabilidad puedan entender la severidad de los hallazgos sin necesidad de una leyenda, mejorando así la accesibilidad para personas con daltonismo.
 
 **Tareas técnicas**
 
-- [ ] **T-04.1** Crear una leyenda de severidad — Crear una leyenda de severidad que incluya grados de severidad (menos grave, moderado, severo) con colores distintivos y una leyenda explicativa
-- [ ] **T-04.2** Implementar la leyenda en la aplicación — Implementar la leyenda de severidad en la aplicación de Usabilidad Test Dashboard para que sea visible en todas las evaluaciones de usabilidad
-- [ ] **T-04.3** Realizar una revisión de accesibilidad — Realizar una revisión de accesibilidad de la aplicación para asegurar que la leyenda de severidad sea accesible para usuarios con daltonismo
-- [ ] **T-04.4** Actualizar la documentación de accesibilidad — Actualizar la documentación de accesibilidad de la aplicación para incluir la leyenda de severidad y su uso
+- [ ] **T-04.1** Implementar un sistema de etiquetado de severidad con texto descriptivo — Crear una etiqueta de severidad que incluya un texto descriptivo para cada nivel de severidad (1, 2, 3, 4).
+- [ ] **T-04.2** Validar la implementación del sistema de etiquetado de severidad — Realizar pruebas de usabilidad con participantes para asegurar que los hallazgos de severidad sean entendibles sin la leyenda.
 
 **Criterios de aceptación**
 
-1. Dado un usuario moderador de usabilidad que utiliza la aplicación de Usabilidad Test Dashboard, cuando identifica un hallazgo de usabilidad, entonces la leyenda de severidad debe estar disponible y accesible
-2. Dado un usuario moderador de usabilidad con daltonismo, cuando revisa la aplicación de Usabilidad Test Dashboard, entonces la leyenda de severidad debe ser accesible y legible
-3. Dado un usuario moderador de usabilidad, cuando revisa la aplicación de Usabilidad Test Dashboard, entonces la leyenda de severidad debe incluir grados de severidad (menos grave, moderado, severo) con colores distintivos
-4. Dado un usuario moderador de usabilidad, cuando revisa la aplicación de Usabilidad Test Dashboard, entonces la leyenda de severidad debe incluir una leyenda explicativa
+1. Dado un evaluador de usabilidad que busca mejorar la accesibilidad de la aplicación, cuando implementa un sistema de etiquetado de severidad con texto descriptivo, entonces los participantes de pruebas de usabilidad pueden entender la severidad de los hallazgos sin necesidad de una leyenda.
+2. Dado un evaluador de usabilidad que busca mejorar la accesibilidad de la aplicación, cuando realiza pruebas de usabilidad con participantes, entonces los hallazgos de severidad deben ser entendibles sin la leyenda.
 
-**Justificación (datos):** El hallazgo H-08 (severidad 2) afectó a 3 de 8 participantes; en la tarea T6 la tasa de éxito fue 37.5% y la mediana de tiempo 120 s.
+**Justificación (datos):** La implementación de un sistema de etiquetado de severidad con texto descriptivo mejorará la accesibilidad para personas con daltonismo, lo que es especialmente importante dado que el hallazgo afecta a 3 de los 8 participantes de pruebas de usabilidad. Además, la baja prioridad calculada no refleja la gravedad de este problema, ya que afecta a un número significativo de participantes.
 
 ## Revisión humana
 
-1 de 4 ítems revisados: 1 aceptados, 0 descartados, 0 editados.
-
-| Fecha | Ítem | Decisión |
-|---|---|---|
-| 29 nov 2026, 10:54 a. m. | HU-01 | aceptado |
+0 de 4 ítems revisados: 0 aceptados, 0 descartados, 0 editados.

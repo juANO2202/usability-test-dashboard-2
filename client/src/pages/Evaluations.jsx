@@ -43,7 +43,7 @@ export default function Evaluations() {
                 <span className="row" style={{ gap: 6 }}>{e.isDemo && <DemoBadge />}<span className="badge neutral">{e.version === 'final' ? 'Versión final' : 'Versión inicial'}</span></span>
               </div>
               <p className="muted" style={{ margin: '8px 0 14px' }}>{e.objective}</p>
-              <dl style={{ display: 'grid', gridTemplateColumns: 'repeat(4, auto)', gap: 12, margin: 0 }}>
+              <dl style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(90px, 1fr))', gap: 12, margin: 0 }}>
                 {[['Tareas', e.counts.tasks], ['Participantes', e.counts.participants], ['Hallazgos', e.counts.findings], ['SUS', fmt(e.susMean)]].map(([k, v]) => <div key={k}><dt className="muted small">{k}</dt><dd style={{ margin: 0, fontWeight: 700, fontSize: '1.25rem' }}>{v}</dd></div>)}
               </dl>
               <div className="row spread" style={{ marginTop: 16 }}>

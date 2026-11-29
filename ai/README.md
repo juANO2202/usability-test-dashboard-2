@@ -12,14 +12,14 @@
 | Calidad | Suficiente para redactar borradores cortos **si** el sistema valida y un humano revisa |
 | Alternativa | Un modelo en la nube mejoraría el estilo, pero exige clave, red y envío de datos |
 
-La IA es una **ayuda de redacción**; la prioridad la calcula el código y la decisión final es humana.
+La IA es una **ayuda de análisis y redacción**; la prioridad vigente es reproducible (se calcula con datos), la sugerida por el modelo se compara con ella y la decisión final es humana.
 
 ## Flujo (guía, sección 5)
 
 | Paso | Implementación |
 |---|---|
-| 1 Entrada | `evaluationBundle()` recupera hallazgos, tareas, errores, tiempos y SUS de la evaluación elegida |
-| 2 Procesamiento | `server/ai.js`: una petición por hallazgo (JSON) con contexto anonimizado; categoría de una lista cerrada; resumen de métricas |
+| 1 Entrada | `evaluationBundle()` recupera **Plan** (objetivo, alcance, criterios), **Guía** (tareas y criterio de éxito), **Registro** (éxito, tiempo, errores, satisfacción, SUS) y **Síntesis** (hallazgos) de la evaluación elegida |
+| 2 Procesamiento | `server/ai.js`: una petición por hallazgo (JSON) con contexto anonimizado; el modelo **clasifica** (categoría de una lista cerrada), **sugiere prioridad** con justificación, **recomienda** y redacta; además **resume** las métricas |
 | 3 Borrador | Historia (como/quiero/para), 1–4 tareas técnicas, 1–4 criterios, sustento y **vínculo con el hallazgo** (`findingId`) |
 | 4 Revisión humana | Aceptar, editar, descartar, volver a pendiente; `decisions[]` con fecha y acción |
 | 5 Exportación | `.md` y PDF desde `server/exporters.js`; solo ítems aceptados (opción de incluir pendientes) |
@@ -28,7 +28,7 @@ La IA es una **ayuda de redacción**; la prioridad la calcula el código y la de
 
 1. Cada ítem nace de **un hallazgo registrado**; el modelo no puede crear hallazgos.
 2. **Cifras ancladas:** toda cifra del texto del modelo debe existir en los datos enviados; si no, se descarta el borrador del modelo y se usa plantilla.
-3. La **prioridad** y su base (`severidad × afectados/total`) se calculan en código y se muestran.
+3. La **prioridad vigente** y su base (`severidad × afectados/total`) se calculan en código; la **sugerida por la IA** se muestra al lado y se señala cuando difiere, para que la persona decida.
 4. El resumen del modelo no puede mencionar códigos de hallazgo; la lista de hallazgos priorizados la añade el código.
 5. Cada ítem indica su **origen**: «Redactado por IA» o «Plantilla». Una edición humana se marca «Editado».
 6. La aplicación muestra el prompt de sistema y las **respuestas reales** del modelo (panel «Evidencia de la integración de IA»).
@@ -45,7 +45,7 @@ La IA es una **ayuda de redacción**; la prioridad la calcula el código y la de
 ## Evidencia (datos de demostración)
 
 - `ejemplos/sprint-backlog-DEMO.md` y `.pdf`: exportaciones reales de la aplicación con datos DEMO.
-- `ejemplos/respuestas-modelo-DEMO.json`: prompt de sistema y respuestas reales de `qwen2.5:3b`.
+- `ejemplos/respuestas-modelo-DEMO.json`: prompt de sistema, **entrada enviada** (anonimizada) y respuestas reales de `qwen2.5:3b`.
 
 ### Hallazgos de calidad observados con el modelo real (honestidad técnica)
 

@@ -21,7 +21,7 @@ function startFake() {
         if (mode === 'down') { res.statusCode = 500; return res.end('{}'); }
         const user = JSON.parse(body).messages.at(-1).content;
         if (user.includes('"resumen"') || !user.includes('hallazgo')) return res.end(JSON.stringify({ message: { content: JSON.stringify({ resumen: 'Resumen de prueba sin cifras.' }) } }));
-        const good = { categoria: 'Navegación', historia: { como: 'evaluador', quiero: 'ver la opción de exportar', para: 'compartir resultados' }, tareas: [{ titulo: 'Mover el botón', detalle: 'A la cabecera' }], criterios: ['Dado el dashboard, cuando se abre, entonces el botón es visible'], justificacion: 'Afectó a 2 de 3 participantes.' };
+        const good = { categoria: 'Navegación', prioridad_sugerida: 'Alta', recomendacion: 'Mover la acción de exportar a la cabecera',  historia: { como: 'evaluador', quiero: 'ver la opción de exportar', para: 'compartir resultados' }, tareas: [{ titulo: 'Mover el botón', detalle: 'A la cabecera' }], criterios: ['Dado el dashboard, cuando se abre, entonces el botón es visible'], justificacion: 'Afectó a 2 de 3 participantes.' };
         const invented = { ...good, justificacion: 'El 97% de los usuarios abandonó la página.' };
         res.end(JSON.stringify({ message: { content: JSON.stringify(mode === 'invented' ? invented : mode === 'garbage' ? { foo: 1 } : good) } }));
       });
@@ -125,6 +125,13 @@ test('IA: respuesta válida del modelo se marca como "ia"', async () => {
   assert.equal(bl.items[0].source, 'ia');
   assert.equal(bl.engine.model, 'fake:1b');
   assert.ok(bl.evidence.calls.length >= 1, 'se conserva la respuesta real como evidencia');
+  assert.equal(bl.items[0].aiPriority, 'Alta');
+  assert.ok(bl.items[0].recommendation);
+  const sent = bl.evidence.calls[0].input;
+  assert.match(sent, /Medir la usabilidad del dashboard/, 'el Plan (objetivo) viaja al modelo');
+  assert.match(sent, /criterio_de_exito/, 'la Guía (criterio de éxito) viaja al modelo');
+  assert.match(sent, /satisfaccion_1_a_5/, 'el Registro (satisfacción) viaja al modelo');
+  assert.ok(!/@/.test(sent), 'la entrada enviada está anonimizada');
 });
 
 test('IA: cifras inventadas por el modelo se rechazan (mutación)', async () => {

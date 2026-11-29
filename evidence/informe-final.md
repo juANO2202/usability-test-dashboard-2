@@ -2,7 +2,7 @@
 
 El presente informe documenta el rediseño, la implementación y la validación de Usability Test Dashboard 2.0, una aplicación web para planificar, registrar, analizar y comunicar pruebas de usabilidad. El equipo incorporó principios de diseño centrado en el usuario, accesibilidad, un módulo de inteligencia artificial que propone un borrador de Sprint Backlog y la gestión ágil mediante SCRUM.
 
-**Enlaces.** Repositorio: [COMPLETAR]. Aplicativo: ejecución local (instrucciones en el README del repositorio). Prototipo: `docs/prototipo/index.html` y [COMPLETAR enlace de Figma o Penpot si se publica]. Versión evaluable (etiqueta o hash): [COMPLETAR].
+**Enlaces.** Repositorio: https://github.com/juANO2202/usability-test-dashboard-2. Aplicativo: ejecución local o con Docker (imagen publicada en https://hub.docker.com/r/juano2202/utd-app; instrucciones en el README del repositorio). Prototipo: `docs/prototipo/index.html` y [COMPLETAR enlace de Figma si se publica]. Versión evaluable: etiqueta v2.0.0.
 
 # 2. Objetivos
 
@@ -73,9 +73,9 @@ Se verificó la ejecución con 24 pruebas automáticas (`npm test`), que cubren 
 
 **Servicio.** Se eligió Ollama con el modelo `qwen2.5:3b` por privacidad (los datos no salen del equipo), ausencia de claves y costos, y funcionamiento sin internet durante la defensa.
 
-**Flujo.** El sistema recupera los hallazgos de la evaluación, envía al modelo una petición por hallazgo con datos anonimizados, valida la respuesta, genera historias, tareas técnicas y criterios de aceptación vinculados a cada hallazgo, y permite aceptar, editar o descartar cada ítem. Lo aceptado se exporta a Markdown y PDF con el mismo contenido.
+**Flujo.** El sistema recupera el plan, la guía de tareas, los registros y los hallazgos de la evaluación, envía al modelo una petición por hallazgo con datos anonimizados (objetivo y criterios del plan, criterio de éxito de la tarea, éxito, tiempo, errores y satisfacción), valida la respuesta, genera historias, tareas técnicas y criterios de aceptación vinculados a cada hallazgo, y permite aceptar, editar o descartar cada ítem. Lo aceptado se exporta a Markdown y PDF con el mismo contenido.
 
-**Control de calidad.** La prioridad no la decide el modelo: se calcula como severidad multiplicada por la proporción de participantes afectados. Toda cifra citada por el modelo debe existir en los datos enviados; si no, el ítem se genera con plantillas y se marca como tal. Si Ollama no está disponible o devuelve un JSON inválido, el sistema continúa con plantillas.
+**Control de calidad.** El modelo sugiere una prioridad con su justificación, pero la prioridad vigente se calcula con datos (severidad multiplicada por la proporción de participantes afectados) y la interfaz señala cuándo ambas difieren, para que la revisión humana decida. Toda cifra citada por el modelo debe existir en los datos enviados; si no, el ítem se genera con plantillas y se marca como tal. Si Ollama no está disponible o devuelve un JSON inválido, el sistema continúa con plantillas.
 
 **Observaciones con el modelo real.** En las pruebas con `qwen2.5:3b` el equipo observó que el modelo inventó un contexto ajeno cuando el prompt no describía la aplicación, confundió el SUS con la satisfacción en un resumen y repitió criterios de aceptación. Se corrigió el prompt, se restringió el resumen a la interpretación de métricas y se mantuvo la revisión humana obligatoria. Las respuestas reales se conservan en `ai/ejemplos/`.
 

@@ -19,7 +19,7 @@ import { CATEGORIES, computeStats, priorityOf } from '../shared/metrics.js';
 export const AI_CONFIG = () => ({
   url: process.env.OLLAMA_URL || 'http://127.0.0.1:11434',
   model: process.env.OLLAMA_MODEL || 'qwen2.5:3b',
-  timeoutMs: Number(process.env.OLLAMA_TIMEOUT_MS) || 90000,
+  timeoutMs: Number(process.env.OLLAMA_TIMEOUT_MS) || 240000,
 });
 
 export async function ollamaStatus() {
@@ -68,9 +68,12 @@ export function buildFindingContext(bundle, finding, stats) {
   const task = bundle.tasks.find((t) => t.id === finding.taskId);
   const ts = task ? stats.byTask.find((x) => x.taskId === task.id) : null;
   const prio = priorityOf(finding, bundle.participants.length);
+  const ev = bundle.evaluation;
   return {
+    plan: { objetivo: anonymize(ev.objective), alcance: anonymize(ev.scope || ''), criterios_de_exito: anonymize(ev.successCriteria || '') },
+    resultados_globales: { tasa_exito_pct: stats.successRate, mediana_segundos: stats.medianSeconds, sus_0_a_100: stats.sus.mean },
     hallazgo: { codigo: finding.code, titulo: anonymize(finding.title), descripcion: anonymize(finding.description), evidencia: anonymize(finding.evidence || ''), heuristica: finding.heuristic, severidad: finding.severity, participantes_afectados: prio.affected, participantes_total: bundle.participants.length },
-    tarea: task ? { codigo: task.code, titulo: task.title, tasa_exito_pct: ts.successRate, mediana_segundos: ts.medianSeconds, errores_promedio: ts.meanErrors } : null,
+    tarea: task ? { codigo: task.code, titulo: task.title, criterio_de_exito: task.successCriteria, tasa_exito_pct: ts.successRate, mediana_segundos: ts.medianSeconds, errores_promedio: ts.meanErrors, satisfaccion_1_a_5: ts.meanSatisfaction } : null,
     prioridad_calculada: prio.level,
   };
 }
@@ -103,8 +106,9 @@ Reglas estrictas:
 - Usa únicamente los datos recibidos. No inventes cifras, participantes ni funciones que no se mencionen.
 - No cites números que no estén en los datos.
 - "categoria" debe ser exactamente una de: ${CATEGORIES.join(' | ')}.
+- "prioridad_sugerida" debe ser Alta, Media o Baja, según severidad, participantes afectados y métricas de la tarea; explica en "justificacion".
 Formato:
-{"categoria":"...","historia":{"como":"...","quiero":"...","para":"..."},"tareas":[{"titulo":"...","detalle":"..."}],"criterios":["Dado ... cuando ... entonces ..."],"justificacion":"una o dos frases basadas en los datos"}
+{"categoria":"...","prioridad_sugerida":"Alta|Media|Baja","recomendacion":"una frase con la acción recomendada","historia":{"como":"...","quiero":"...","para":"..."},"tareas":[{"titulo":"...","detalle":"..."}],"criterios":["Dado ... cuando ... entonces ..."],"justificacion":"una o dos frases basadas en los datos"}
 Entre 2 y 4 tareas técnicas y entre 2 y 4 criterios de aceptación verificables.`;
 
 export const userPrompt = (ctx) => `Datos del hallazgo y sus métricas (JSON):\n${JSON.stringify(ctx, null, 1)}\n\nGenera la historia de usuario, las tareas técnicas y los criterios de aceptación para corregirlo.`;
@@ -118,6 +122,8 @@ export function validateDraft(d, ctx) {
   if (!cat) problems.push('categoría fuera de la lista');
   const h = d.historia || {};
   if (!isStr(h.como) || !isStr(h.quiero) || !isStr(h.para)) problems.push('historia incompleta');
+  const prio = ['Alta', 'Media', 'Baja'].find((x) => x.toLowerCase() === String(d.prioridad_sugerida || '').toLowerCase());
+  if (!prio) problems.push('prioridad sugerida no válida');
   const tareas = Array.isArray(d.tareas) ? d.tareas.filter((t) => t && isStr(t.titulo)) : [];
   if (tareas.length < 1) problems.push('sin tareas técnicas');
   const criterios = Array.isArray(d.criterios) ? d.criterios.filter((c) => isStr(c, 8)) : [];
@@ -125,7 +131,8 @@ export function validateDraft(d, ctx) {
   if (problems.length) return { ok: false, problems };
   let justificacion = isStr(d.justificacion, 8) ? d.justificacion.trim() : '';
   let groundedNote = null;
-  const joined = [h.como, h.quiero, h.para, justificacion, ...tareas.map((t) => `${t.titulo} ${t.detalle || ''}`), ...criterios].join(' ');
+  const recomendacion = isStr(d.recomendacion, 8) ? d.recomendacion.trim() : '';
+  const joined = [h.como, h.quiero, h.para, justificacion, recomendacion, ...tareas.map((t) => `${t.titulo} ${t.detalle || ''}`), ...criterios].join(' ');
   if (!numbersGrounded(joined, ctx)) {
     // Cifras que no están en los datos: se rechaza el borrador completo del modelo.
     return { ok: false, problems: ['contiene cifras que no existen en los datos de la evaluación'] };
@@ -134,6 +141,8 @@ export function validateDraft(d, ctx) {
     ok: true,
     value: {
       category: cat,
+      aiPriority: prio,
+      recommendation: recomendacion,
       story: { como: h.como.trim().replace(/^(un|una)\s+/i, '').replace(/[.]$/, ''), quiero: h.quiero.trim().replace(/^que\s+/i, '').replace(/[.]$/, ''), para: h.para.trim().replace(/^para\s+(que\s+)?/i, '').replace(/[.]$/, '') },
       tasks: tareas.slice(0, 4).map((t) => ({ title: t.titulo.trim(), detail: String(t.detalle || '').trim() })),
       criteria: criterios.slice(0, 4).map((c) => c.trim()),
@@ -223,12 +232,12 @@ export async function generateBacklog(bundle, { useAI = true, onProgress = () =>
         const messages = [{ role: 'system', content: SYSTEM }, { role: 'user', content: userPrompt(ctx) }];
         const { raw, parsed } = await chatJSON(messages);
         const v = validateDraft(parsed, ctx);
-        calls.push({ finding: f.code, ok: v.ok, problems: v.problems || [], response: raw });
+        calls.push({ finding: f.code, ok: v.ok, problems: v.problems || [], input: messages[1].content, response: raw });
         if (v.ok) { draft = v.value; source = 'ia'; if (!draft.rationale) { draft.rationale = dataRationale(ctx); } }
         else note = `Salida del modelo descartada: ${v.problems.join('; ')}`;
       } catch (e) {
         note = `Error con el modelo: ${e.name === 'AbortError' ? 'tiempo de espera agotado' : e.message}`;
-        calls.push({ finding: f.code, ok: false, problems: [note], response: null });
+        calls.push({ finding: f.code, ok: false, problems: [note], input: null, response: null });
       }
       if (note) log.push(`${f.code}: ${note}. Se usó plantilla.`);
     }
@@ -240,6 +249,8 @@ export async function generateBacklog(bundle, { useAI = true, onProgress = () =>
       findingTitle: f.title,
       priority: p.level,
       priorityScore: p.score,
+      aiPriority: draft.aiPriority || null,
+      recommendation: draft.recommendation || '',
       priorityBasis: `severidad ${f.severity} × ${p.affected}/${bundle.participants.length} participantes afectados = ${p.score}`,
       category: draft.category,
       story: draft.story,
@@ -260,13 +271,13 @@ export async function generateBacklog(bundle, { useAI = true, onProgress = () =>
     try {
       // La IA solo interpreta las métricas (sin códigos de hallazgo): la lista de hallazgos
       // priorizados la agrega el código con datos exactos, para que nunca se mezclen.
-      const sctx = { evaluacion: bundle.evaluation.name, participantes: stats.participants, intentos_de_tarea: stats.attempts, tasa_de_exito_porcentaje: stats.successRate, mediana_de_tiempo_segundos: stats.medianSeconds, puntaje_SUS_de_0_a_100: stats.sus.mean, hallazgos_total: items.length, hallazgos_prioridad_alta: items.filter((i) => i.priority === 'Alta').length };
+      const sctx = { evaluacion: bundle.evaluation.name, participantes: stats.participants, intentos_de_tarea: stats.attempts, tasa_de_exito_porcentaje: stats.successRate, mediana_de_tiempo_segundos: stats.medianSeconds, puntaje_SUS_de_0_a_100: stats.sus.mean, interpretacion_del_SUS: stats.sus.grade.label, hallazgos_total: items.length, hallazgos_prioridad_alta: items.filter((i) => i.priority === 'Alta').length };
       const { raw, parsed } = await chatJSON([
-        { role: 'system', content: 'Eres analista de usabilidad. Responde SOLO con JSON {"resumen":"..."} en español: 2 o 3 frases que interpreten los resultados recibidos. El puntaje SUS va de 0 a 100 y NO es satisfacción. Usa cada cifra con su nombre exacto, no inventes cifras y no menciones códigos de hallazgo.' },
+        { role: 'system', content: 'Eres analista de usabilidad. Responde SOLO con JSON {"resumen":"..."} en español: 2 o 3 frases que interpreten los resultados recibidos. El puntaje SUS va de 0 a 100 y NO es satisfacción. Usa cada cifra con su nombre exacto, respeta la interpretacion_del_SUS recibida (no la contradigas), no inventes cifras, no menciones códigos de hallazgo y no comentes qué falta en los datos.' },
         { role: 'user', content: JSON.stringify(sctx) },
       ]);
       const ok = isStr(parsed?.resumen, 20) && numbersGrounded(parsed.resumen, sctx) && !/H-?\d+/i.test(parsed.resumen);
-      calls.push({ finding: 'resumen', ok, problems: ok ? [] : ['resumen descartado (vacío, con cifras ausentes de los datos o con códigos de hallazgo)'], response: raw });
+      calls.push({ finding: 'resumen', ok, input: JSON.stringify(sctx), problems: ok ? [] : ['resumen descartado (vacío, con cifras ausentes de los datos o con códigos de hallazgo)'], response: raw });
       if (ok) {
         const top = items.slice(0, 3).map((i) => `${i.findingCode} (${i.findingTitle})`).join('; ');
         summary = `${parsed.resumen.trim()} Hallazgos priorizados: ${top}.`; summarySource = 'ia';

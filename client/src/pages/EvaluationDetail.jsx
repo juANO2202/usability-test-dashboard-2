@@ -46,7 +46,7 @@ function useSubmit(fn, { onOk, okMessage }) {
     setBusy(true); setErrors({});
     try { const r = await fn(); if (okMessage) toast(okMessage); onOk?.(r); }
     catch (err) {
-      if (err instanceof ApiError && err.fields && Object.keys(err.fields).length) { setErrors(err.fields); setTimeout(() => document.querySelector('form [aria-invalid="true"]')?.focus(), 30); }
+      if (err instanceof ApiError && err.fields && Object.keys(err.fields).length) { setErrors(err.fields); setTimeout(() => document.querySelector('form [aria-invalid="true"]')?.focus(), 80); }
       else toast(err.message, 'error');
     } finally { setBusy(false); }
   };
@@ -143,10 +143,10 @@ function Participants({ d, reload }) {
 }
 
 /* ---------------- Registro ---------------- */
-const Scale = ({ name, value, onChange, from = 1, to = 5, labelFor }) => (
+const Scale = ({ name, value, onChange, from = 1, to = 5, labelFor, invalid }) => (
   <div className="segmented" role="radiogroup" aria-label={labelFor}>
     {Array.from({ length: to - from + 1 }, (_, i) => from + i).map((n) => (
-      <label key={n}><input type="radio" name={name} value={n} checked={Number(value) === n} onChange={() => onChange(n)} /><span>{n}</span></label>
+      <label key={n}><input type="radio" name={name} value={n} aria-invalid={invalid && n === from ? 'true' : undefined} checked={Number(value) === n} onChange={() => onChange(n)} /><span>{n}</span></label>
     ))}
   </div>
 );
@@ -157,7 +157,13 @@ function Register({ d, reload }) {
   const existing = useMemo(() => d.results.find((r) => r.participantId === f.participantId && r.taskId === f.taskId), [d.results, f.participantId, f.taskId]);
   useEffect(() => { if (existing) setF((x) => ({ ...x, success: existing.success, seconds: String(existing.seconds), errors: String(existing.errors), satisfaction: existing.satisfaction, notes: existing.notes || '' })); }, [existing]);
   const { errors, busy, submit } = useSubmit(() => {
-    if (f.success === null) throw new ApiError('Indica si la tarea fue completada con éxito.', 400, { success: 'Indica si la tarea fue completada con éxito.' });
+    const local = {};
+    if (!f.participantId) local.participantId = 'Selecciona un participante.';
+    if (!f.taskId) local.taskId = 'Selecciona una tarea.';
+    if (f.success === null) local.success = 'Indica si la tarea fue completada con éxito.';
+    if (f.seconds === '') local.seconds = 'Ingresa el tiempo en segundos (0 a 7200).';
+    if (!f.satisfaction) local.satisfaction = 'Elige la satisfacción de 1 a 5.';
+    if (Object.keys(local).length) throw new ApiError('Revisa los campos.', 400, local);
     return post(`/evaluations/${d.evaluation.id}/results`, { ...f, seconds: f.seconds, errors: f.errors, satisfaction: f.satisfaction || '' });
   }, {
     okMessage: 'Resultado guardado.',
@@ -180,13 +186,13 @@ function Register({ d, reload }) {
           <Field label="Participante" error={errors.participantId}>{(p) => <select {...p} value={f.participantId} onChange={(e) => setF({ ...f, participantId: e.target.value })}><option value="">Selecciona…</option>{d.participants.map((x) => <option key={x.id} value={x.id}>{x.code} · {x.profile}</option>)}</select>}</Field>
           <Field label="Tarea" error={errors.taskId}>{(p) => <select {...p} value={f.taskId} onChange={(e) => setF({ ...f, taskId: e.target.value })}><option value="">Selecciona…</option>{d.tasks.map((x) => <option key={x.id} value={x.id}>{x.code} · {x.title}</option>)}</select>}</Field>
           <div className="field"><span className="lbl" id="succ-l">¿Completó la tarea sin ayuda?</span>
-            <div className="segmented" role="radiogroup" aria-labelledby="succ-l"><label><input type="radio" name="succ" checked={f.success === true} onChange={() => setF({ ...f, success: true })} /><span>Sí</span></label><label><input type="radio" name="succ" checked={f.success === false} onChange={() => setF({ ...f, success: false })} /><span>No</span></label></div>
+            <div className="segmented" role="radiogroup" aria-labelledby="succ-l"><label><input type="radio" name="succ" aria-invalid={errors.success ? 'true' : undefined} checked={f.success === true} onChange={() => setF({ ...f, success: true })} /><span>Sí</span></label><label><input type="radio" name="succ" checked={f.success === false} onChange={() => setF({ ...f, success: false })} /><span>No</span></label></div>
             {errors.success && <span className="err" role="alert"><Icon name="alert" width="16" height="16" />{errors.success}</span>}
           </div>
           <Field label="Tiempo (segundos)" error={errors.seconds}>{(p) => <input type="number" inputMode="numeric" min="0" {...p} value={f.seconds} onChange={(e) => setF({ ...f, seconds: e.target.value })} />}</Field>
           <Field label="Errores cometidos" error={errors.errors} help="Acciones incorrectas o desvíos.">{(p) => <input type="number" inputMode="numeric" min="0" {...p} value={f.errors} onChange={(e) => setF({ ...f, errors: e.target.value })} />}</Field>
           <div className="field"><span className="lbl" id="sat-l">Satisfacción con la tarea (1 muy difícil – 5 muy fácil)</span>
-            <Scale name="sat" value={f.satisfaction} onChange={(n) => setF({ ...f, satisfaction: n })} labelFor="Satisfacción de 1 a 5" />
+            <Scale name="sat" invalid={!!errors.satisfaction} value={f.satisfaction} onChange={(n) => setF({ ...f, satisfaction: n })} labelFor="Satisfacción de 1 a 5" />
             {errors.satisfaction && <span className="err" role="alert"><Icon name="alert" width="16" height="16" />{errors.satisfaction}</span>}
           </div>
           <Field label="Observaciones (anónimas)" full>{(p) => <textarea {...p} value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} placeholder="Citas textuales, dudas, desvíos. Sin nombres." />}</Field>

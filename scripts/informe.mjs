@@ -16,11 +16,19 @@ const doc = new PDFDocument({ size: 'A4', margins: { top: 72, bottom: 72, left: 
 doc.pipe(fs.createWriteStream(out));
 const W = doc.page.width - 144;
 
-// Portada
+// Portada (logos institucionales)
+const LOGO_UTA = path.join(root, 'evidence', 'assets', 'uta.png');
+const LOGO_FISEI = path.join(root, 'evidence', 'assets', 'fisei.png');
+const hasLogos = fs.existsSync(LOGO_UTA) && fs.existsSync(LOGO_FISEI);
+if (hasLogos) {
+  doc.image(LOGO_UTA, 72, 60, { height: 70 });
+  doc.image(LOGO_FISEI, doc.page.width - 72 - 70, 60, { height: 70 });
+  doc.y = 150;
+}
 doc.font('Helvetica-Bold').fontSize(13).fillColor(ACC).text('UNIVERSIDAD TECNICA DE AMBATO', { align: 'center' });
 doc.font('Helvetica').fontSize(11).fillColor(INK).text('Facultad de Ingenieria en Sistemas, Electronica e Industrial', { align: 'center' });
 doc.text('Carrera de Software', { align: 'center' });
-doc.moveDown(6);
+doc.moveDown(4);
 doc.font('Helvetica-Bold').fontSize(24).fillColor(INK).text('Usability Test Dashboard 2.0', { align: 'center' });
 doc.moveDown(0.5);
 doc.font('Helvetica').fontSize(13).fillColor(MUTED).text('Redisenio UX/UI, evaluacion de usabilidad, inteligencia artificial y SCRUM', { align: 'center' });
@@ -90,7 +98,9 @@ while (i < src.length) {
 const range = doc.bufferedPageRange();
 for (let p = 1; p < range.count; p++) {
   doc.switchToPage(p);
-  doc.font('Helvetica').fontSize(8.5).fillColor(MUTED).text('UTA · FISEI · Carrera de Software · Usability Test Dashboard 2.0', 72, 36, { width: W, align: 'left', lineBreak: false });
+  if (hasLogos) { doc.image(LOGO_UTA, 72, 24, { height: 28 }); doc.image(LOGO_FISEI, 108, 24, { height: 28 }); }
+  doc.font('Helvetica').fontSize(8.5).fillColor(MUTED).text('Carrera de Software · Usability Test Dashboard 2.0', 72, 34, { width: W, align: 'right', lineBreak: false });
+  doc.moveTo(72, 56).lineTo(72 + W, 56).lineWidth(0.5).strokeColor('#999999').stroke();
   doc.text(`Pagina ${p + 1} de ${range.count}`, 72, doc.page.height - 50, { width: W, align: 'center', lineBreak: false });
 }
 doc.end();

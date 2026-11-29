@@ -43,7 +43,9 @@ export function toMarkdown(bundle, backlog, opts = {}) {
   items.forEach((i) => {
     L.push(`## ${i.id} · ${i.story.quiero.split(' (hallazgo')[0]}`, '');
     L.push(`- **Prioridad:** ${i.priority} (${i.priorityBasis})`, `- **Hallazgo vinculado:** ${i.findingCode} – ${i.findingTitle}`, `- **Categoría:** ${i.category}`, '');
-    L.push('**Historia de usuario**', '', `Como ${i.story.como}, quiero ${i.story.quiero}, para ${i.story.para}.`, '');
+    if (i.recommendation) L.push(`- **Recomendación:** ${i.recommendation}`);
+    if (i.aiPriority) L.push(`- **Prioridad sugerida por la IA:** ${i.aiPriority}${i.aiPriority !== i.priority ? ' (difiere de la calculada; se mantiene la calculada con datos)' : ''}`);
+    L.push('', '**Historia de usuario**', '', `Como ${i.story.como}, quiero ${i.story.quiero}, para ${i.story.para}.`, '');
     L.push('**Tareas técnicas**', '');
     i.tasks.forEach((t) => L.push(`- [ ] **${t.code}** ${t.title}${t.detail ? ` — ${t.detail}` : ''}`));
     L.push('', '**Criterios de aceptación**', '');
@@ -99,6 +101,8 @@ export function toPdf(bundle, backlog, opts = {}) {
     para(`Hallazgo ${i.findingCode}: ${i.findingTitle}`, { size: 9, color: MUTED });
     para(`Origen: ${i.source === 'ia' ? 'IA' : 'Plantilla'}${i.edited ? ' + edicion humana' : ''}  |  Categoria: ${i.category}  |  Base: ${i.priorityBasis}`, { size: 8.5, color: MUTED });
     space(4);
+    if (i.recommendation) para(`Recomendacion: ${i.recommendation}`, { size: 9 });
+    if (i.aiPriority) para(`Prioridad sugerida por la IA: ${i.aiPriority}${i.aiPriority !== i.priority ? ' (difiere de la calculada)' : ''}`, { size: 9, color: MUTED });
     para('Historia de usuario', { bold: true });
     para(`Como ${i.story.como}, quiero ${i.story.quiero}, para ${i.story.para}.`);
     space(3);
