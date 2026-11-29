@@ -1,0 +1,28 @@
+{
+  "name": "usability-test-dashboard",
+  "private": true,
+  "version": "2.0.0",
+  "description": "Usability Test Dashboard 2.0: gestión de evaluaciones de usabilidad, dashboard, IA para Sprint Backlog y exportación .md/PDF",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "vite build --config client/vite.config.js",
+    "start": "node server/index.js",
+    "seed": "node scripts/seed.mjs",
+    "reset": "node scripts/reset.mjs",
+    "test": "node --test \"tests/**/*.test.js\"",
+    "informe": "node scripts/informe.mjs"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "pdfkit": "^0.15.2",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-router-dom": "^6.28.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.3.4",
+    "vite": "^5.4.11"
+  }
+}

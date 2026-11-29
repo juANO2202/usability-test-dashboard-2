@@ -1,0 +1,97 @@
+# Usability Test Dashboard 2.0
+
+Aplicación web para **planificar, registrar, analizar y comunicar pruebas de usabilidad**, y convertir los hallazgos en un **Sprint Backlog asistido por IA** (historias de usuario, tareas técnicas y criterios de aceptación) que se revisa a mano y se exporta a **Markdown y PDF**.
+
+Proyecto integrador de Interacción Humano–Computador · Universidad Técnica de Ambato · FISEI · Carrera de Software · Quinto semestre.
+
+> **Aviso sobre los datos.** La aplicación incluye datos de **demostración ficticios** (insignia amarilla *DEMO*) para poder recorrer el flujo completo. No son resultados reales de usuarios. Se eliminan con un clic (*Evaluaciones → Quitar datos demo*) o con `npm run reset`. Los resultados reales del equipo se registran desde la interfaz.
+
+## Integrantes y GitHub
+
+| Integrante | Usuario GitHub | Responsabilidad principal |
+|---|---|---|
+| Sandro Fernández | [COMPLETAR] | Diagnóstico heurístico y catálogo de componentes |
+| Shantall Aguirre | [COMPLETAR] | Requisitos, arquitectura de información y trazabilidad |
+| Korayma Pico | [COMPLETAR] | Diseño UI, mockups y accesibilidad |
+| Juan | [COMPLETAR] | Evaluaciones con usuarios, IA, README y defensa |
+
+> Las responsabilidades repiten el plan de repartición del grupo; confirmar o ajustar y completar los usuarios de GitHub antes de entregar.
+
+## Enlaces
+
+| Recurso | Enlace |
+|---|---|
+| Repositorio | [COMPLETAR] |
+| Aplicativo desplegado | No desplegado: se ejecuta en local (ver abajo) |
+| Prototipo navegable | `docs/prototipo/index.html` (HTML navegable) · Figma: [COMPLETAR si se publica] |
+| Informe técnico final | `evidence/Informe_Tecnico_Final.pdf` |
+| Versión evaluable | [COMPLETAR etiqueta o hash del commit] |
+
+## Ejecución local
+
+Requisitos: **Node.js 20 o superior**. La IA es opcional y se ejecuta en local con [Ollama](https://ollama.com).
+
+```bash
+npm install
+npm run seed        # opcional: datos de demostración (marcados DEMO)
+npm run build       # compila la interfaz
+npm start           # http://localhost:3001  (API + interfaz)
+```
+
+Modo desarrollo con recarga (interfaz en 5173, API en 3001): `npm run dev`.
+
+### Con Docker (aplicación + IA en contenedores)
+
+```bash
+docker compose up --build        # http://localhost:3001
+```
+
+Levanta tres servicios: `app` (interfaz + API), `ollama` (IA local) y `modelo` (descarga `qwen2.5:3b` una sola vez, ≈ 1,9 GB, y termina). Los datos quedan en el volumen `utd-data` (la «base de datos» es un archivo JSON, no un servicio aparte). Datos de demostración: `docker compose exec app node scripts/seed.mjs`; borrarlos: `docker compose exec app node scripts/reset.mjs`. Solo la app, sin IA: `docker build -t utd . && docker run -p 3001:3001 -v utd-data:/app/data utd`.
+
+### Activar la IA (opcional)
+
+```bash
+ollama serve
+ollama pull qwen2.5:3b
+```
+
+Sin Ollama, la aplicación **no falla**: genera el borrador con plantillas basadas en datos y lo marca como *Plantilla* (no como IA). Variables en `.env.example` (`OLLAMA_URL`, `OLLAMA_MODEL`, `OLLAMA_TIMEOUT_MS`); no hay claves ni credenciales.
+
+### Pruebas
+
+```bash
+npm test            # 24 pruebas: métricas, API, IA simulada, revisión y exportación
+```
+
+## Flujo de demostración (defensa)
+
+1. **Evaluaciones → Nueva evaluación**: plan, objetivo y criterios de éxito.
+2. Pestañas **Tareas** y **Participantes** (solo códigos, con consentimiento).
+3. **Registro**: éxito, tiempo, errores y satisfacción por participante y tarea. **SUS**: cuestionario con puntaje automático.
+4. **Hallazgos**: heurística de Nielsen, severidad 0–4, participantes afectados.
+5. **Dashboard**: indicadores, gráficos y filtros por evaluación y tarea.
+6. **Backlog con IA**: generar borrador → aceptar, editar o descartar → descargar `.md` y PDF.
+7. **Comparar** y **Trazabilidad**: inicial frente a final, y hallazgo → historia → mejora → validación.
+
+## Estructura del repositorio
+
+```
+client/        Interfaz React + Vite (responsive, accesible)
+server/        API Express, persistencia JSON, módulo de IA y exportadores
+shared/        Fórmulas de métricas (SUS, éxito, mediana) usadas por cliente y servidor
+tests/         Pruebas técnicas (node --test)
+docs/          Diagnóstico, requisitos, UX, arquitectura, heurísticas/WCAG, prototipo
+evaluation/    Protocolo, consentimiento, SUS, plantillas de sesión y comparativa
+ai/            Integración de IA: justificación, prompts y ejemplos de exportación
+scrum/         Product Backlog, Sprint Backlogs, revisiones y retrospectivas
+evidence/      Trazabilidad, lista de comprobación e informe técnico final
+design-system/ Tokens y reglas de diseño
+```
+
+## Arquitectura en una línea
+
+`React (Vite)` ⇄ `API REST Express` ⇄ `data/db.json` (escritura atómica) · `server/ai.js` → `Ollama (local)` · `server/exporters.js` → `.md` / `PDF (pdfkit)`. Detalle en [`docs/07-arquitectura.md`](docs/07-arquitectura.md).
+
+## Privacidad y seguridad
+
+Participantes solo por código; el servidor rechaza correos en perfiles y hallazgos; el consentimiento es obligatorio para registrar a una persona. La IA corre en local: ningún dato sale del equipo. Sin claves en el repositorio.

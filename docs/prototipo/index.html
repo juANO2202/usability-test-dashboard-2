@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prototipo navegable (mockups) · Usability Test Dashboard 2.0</title>
+<style>
+  :root { --ink:#111; --line:#bdbdb8; --fill:#ececea; --acc:#163a2c; font-family: 'Segoe UI', system-ui, sans-serif; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:#f6f6f4; color:var(--ink); }
+  .bar { position:sticky; top:0; background:#fff; border-bottom:1px solid var(--line); padding:10px 16px; display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .bar b { margin-right:12px; }
+  .bar a, .btn { min-height:44px; display:inline-flex; align-items:center; padding:0 14px; border:1px solid var(--line); border-radius:10px; text-decoration:none; color:var(--ink); background:#fff; font-weight:600; }
+  .bar a[aria-current="true"] { background:var(--acc); color:#fff; border-color:var(--acc); }
+  :focus-visible { outline:3px solid #2f7d5b; outline-offset:2px; }
+  main { max-width:1000px; margin:20px auto; padding:0 16px 60px; }
+  section { display:none; } section:target, section.on { display:block; }
+  .note { background:#fff3c4; border:1px solid #e3c968; padding:10px 14px; border-radius:8px; margin-bottom:16px; font-size:.95rem; }
+  .frame { background:#fff; border:2px solid var(--line); border-radius:14px; padding:18px; }
+  .nav { display:flex; gap:6px; margin-bottom:16px; flex-wrap:wrap; }
+  .nav span { border:1px dashed var(--line); padding:8px 12px; border-radius:8px; background:var(--fill); }
+  .nav span.cur { background:var(--acc); color:#fff; border-style:solid; }
+  .grid { display:grid; gap:12px; } .k5 { grid-template-columns: repeat(auto-fit,minmax(150px,1fr)); } .c2 { grid-template-columns: repeat(auto-fit,minmax(280px,1fr)); }
+  .box { background:var(--fill); border:1px dashed var(--line); border-radius:8px; padding:12px; min-height:60px; }
+  .box.tall { min-height:150px; }
+  .lbl { font-size:.8rem; color:#555; text-transform:uppercase; letter-spacing:.05em; }
+  .primary { background:var(--acc); color:#fff; border-color:var(--acc); }
+  h1 { font-size:1.4rem; margin:0 0 6px; } h2 { font-size:1.05rem; margin:0 0 8px; }
+  .why { margin-top:16px; font-size:.92rem; color:#333; } .why li { margin:4px 0; }
+</style>
+</head>
+<body>
+<header class="bar">
+  <b>Mockups navegables</b>
+  <a href="#dashboard">Dashboard</a><a href="#evaluaciones">Evaluaciones</a><a href="#registro">Registro</a><a href="#hallazgos">Hallazgos</a><a href="#backlog">Backlog con IA</a><a href="#comparar">Comparar</a>
+</header>
+<main>
+<div class="note"><strong>Baja fidelidad.</strong> Estructura y jerarquía de cada pantalla; el aplicativo implementado (<code>npm start</code>) es el prototipo de alta fidelidad. Para publicar en Figma/Penpot, replicar estos bloques.</div>
+
+<section id="dashboard" class="on">
+  <div class="frame">
+    <div class="nav"><span class="cur">Dashboard</span><span>Evaluaciones</span><span>Backlog con IA</span><span>Comparar</span><span>Trazabilidad</span></div>
+    <h1>Dashboard</h1>
+    <div class="grid c2" style="margin:12px 0"><div class="box"><span class="lbl">Evaluación</span><br>[ selector ]</div><div class="box"><span class="lbl">Tarea</span><br>[ Todas las tareas ▾ ]</div></div>
+    <div class="grid k5"><div class="box"><span class="lbl">Éxito</span><br><b>00 %</b></div><div class="box"><span class="lbl">Mediana</span><br><b>00 s</b></div><div class="box"><span class="lbl">Errores</span><br><b>0,0</b></div><div class="box"><span class="lbl">Satisfacción</span><br><b>0,0</b></div><div class="box"><span class="lbl">SUS</span><br><b>00</b></div></div>
+    <div class="grid c2" style="margin-top:12px"><div class="box tall">Gráfico: éxito por tarea (barras con valor)</div><div class="box tall">Gráfico: tiempo por tarea + objetivo</div><div class="box tall">Severidad de hallazgos</div><div class="box tall">Medidor SUS (0–100, marca 68)</div></div>
+    <p style="margin-top:12px"><a class="btn primary" href="#backlog">Generar backlog con IA →</a> <a class="btn" href="#registro">Registrar resultados</a></p>
+  </div>
+  <ul class="why"><li><b>Proximidad/región común:</b> KPIs en una fila; gráficos en tarjetas.</li><li><b>H7:</b> filtros arriba, efecto inmediato.</li><li><b>H9:</b> estado vacío con acción «Registrar el primer resultado».</li></ul>
+</section>
+
+<section id="evaluaciones">
+  <div class="frame">
+    <div class="nav"><span>Dashboard</span><span class="cur">Evaluaciones</span><span>Backlog con IA</span><span>Comparar</span><span>Trazabilidad</span></div>
+    <h1>Evaluaciones</h1>
+    <p><a class="btn primary" href="#evaluaciones">+ Nueva evaluación</a></p>
+    <div class="grid c2"><div class="box tall"><b>Nombre</b> · [DEMO]<br>Objetivo…<br>Tareas · Participantes · Hallazgos · SUS<br><a class="btn" href="#registro">Abrir</a></div><div class="box tall">Tarjeta de evaluación</div></div>
+    <div class="box" style="margin-top:12px">Formulario «Plan»: nombre, versión (inicial/final), objetivo, alcance, criterios de éxito</div>
+  </div>
+  <ul class="why"><li><b>Metáfora de carpeta:</b> una evaluación agrupa plan, tareas, participantes y hallazgos.</li><li><b>H5:</b> campos obligatorios con error bajo el campo.</li></ul>
+</section>
+
+<section id="registro">
+  <div class="frame">
+    <div class="nav"><span>Plan</span><span>Tareas</span><span>Participantes</span><span class="cur">Registro</span><span>SUS</span><span>Hallazgos</span></div>
+    <h1>Registrar resultado de una tarea</h1>
+    <div class="grid c2"><div class="box">Participante [P01 ▾]</div><div class="box">Tarea [T1 ▾]</div><div class="box">¿Completó sin ayuda? (Sí | No)</div><div class="box">Tiempo (s) [ ]</div><div class="box">Errores [ ]</div><div class="box">Satisfacción 1 2 3 4 5</div></div>
+    <div class="box" style="margin-top:12px">Observaciones anónimas</div>
+    <p><a class="btn primary" href="#registro">Guardar resultado</a> → avanza a la siguiente tarea</p>
+    <div class="box">Matriz participante × tarea (Sí/No · s · errores)</div>
+  </div>
+  <ul class="why"><li><b>Carga cognitiva:</b> un formulario, un objetivo; el sistema avanza de tarea.</li><li><b>Prevención de errores:</b> escalas de opción en vez de texto libre.</li></ul>
+</section>
+
+<section id="hallazgos">
+  <div class="frame">
+    <div class="nav"><span>Plan</span><span>Tareas</span><span>Participantes</span><span>Registro</span><span>SUS</span><span class="cur">Hallazgos</span></div>
+    <h1>Síntesis de hallazgos</h1>
+    <div class="box tall">Tabla: ID · Hallazgo + heurística · Severidad (texto + forma) · Tarea · Afectados · Estado · Acciones</div>
+    <div class="box" style="margin-top:12px">Formulario: título, descripción, evidencia, heurística, severidad 0–4, tarea, participantes afectados, mejora, referencia, validación</div>
+    <p><a class="btn primary" href="#backlog">Ir a Backlog con IA →</a></p>
+  </div>
+  <ul class="why"><li><b>H4/WCAG 1.4.1:</b> severidad con texto y forma, no solo color.</li></ul>
+</section>
+
+<section id="backlog">
+  <div class="frame">
+    <div class="nav"><span>Dashboard</span><span>Evaluaciones</span><span class="cur">Backlog con IA</span><span>Comparar</span><span>Trazabilidad</span></div>
+    <h1>Sprint Backlog asistido por IA</h1>
+    <div class="grid c2"><div class="box"><b>1 · Entrada</b><br>Evaluación [▾] · Motor: Ollama activo / no disponible<br><a class="btn primary" href="#backlog">Generar borrador</a></div><div class="box"><b>2 · Resumen</b><br>Texto + origen (IA/plantilla) + incidencias</div></div>
+    <div class="box tall" style="margin-top:12px"><b>3 · Revisión humana</b> — filtros: Todos | Pendientes | Aceptados | Descartados<br>Tarjeta HU-01 · Prioridad · Origen · Hallazgo vinculado<br>Como… quiero… para… · Tareas técnicas · Criterios · Sustento<br>[Aceptar] [Editar] [Descartar]</div>
+    <div class="box" style="margin-top:12px"><b>4 · Exportación</b> [Descargar .md] [Descargar PDF]</div>
+    <div class="box" style="margin-top:12px">Evidencia de la integración: prompt, respuestas reales, decisiones</div>
+  </div>
+  <ul class="why"><li><b>Control del usuario (H3):</b> la IA propone, la persona decide.</li><li><b>Sesgo de automatización:</b> origen y sustento siempre visibles.</li></ul>
+</section>
+
+<section id="comparar">
+  <div class="frame">
+    <div class="nav"><span>Dashboard</span><span>Evaluaciones</span><span>Backlog con IA</span><span class="cur">Comparar</span><span>Trazabilidad</span></div>
+    <h1>Comparación inicial vs. final</h1>
+    <div class="grid c2"><div class="box">Inicial [▾]</div><div class="box">Final [▾]</div></div>
+    <div class="box tall" style="margin-top:12px">Tabla de métricas: inicial · final · cambio · «Mejora/Empeora»</div>
+    <div class="grid c2" style="margin-top:12px"><div class="box tall">Éxito por tarea (inicial gris, final verde)</div><div class="box tall">Tiempo por tarea</div></div>
+    <div class="box" style="margin-top:12px">Contexto y limitaciones (n, condiciones, datos DEMO)</div>
+  </div>
+  <ul class="why"><li>Se muestra siempre el contexto para no atribuir mejoras sin evidencia.</li></ul>
+</section>
+</main>
+<script>
+  // Navegación simple: marca la pestaña activa y muestra la sección del hash.
+  const links = [...document.querySelectorAll('.bar a')];
+  const secs = [...document.querySelectorAll('section')];
+  function show() {
+    const id = location.hash.slice(1) || 'dashboard';
+    secs.forEach(s => s.classList.toggle('on', s.id === id));
+    links.forEach(a => a.setAttribute('aria-current', a.getAttribute('href') === '#' + id ? 'true' : 'false'));
+    document.title = 'Mockup: ' + id + ' · Usability Test Dashboard 2.0';
+  }
+  addEventListener('hashchange', show); show();
+</script>
+</body>
+</html>

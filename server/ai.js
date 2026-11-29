@@ -1,0 +1,290 @@
+// Módulo de IA: convierte datos reales de una evaluación en un borrador de Sprint Backlog.
+//
+// Flujo (guía del docente, sección 5):
+//  1 Entrada      -> datos de la evaluación, anonimizados (solo códigos P01, nunca nombres).
+//  2 Procesamiento-> el modelo local (Ollama) clasifica, resume y redacta; la PRIORIDAD la calcula
+//                    el código con una fórmula explicable (severidad × participantes afectados).
+//  3 Borrador     -> historia de usuario + tareas técnicas + criterios de aceptación + hallazgo vinculado.
+//  4 Revisión     -> el equipo acepta, edita o descarta (ver rutas en index.js).
+//  5 Exportación  -> .md y PDF (exporters.js).
+//
+// Protecciones contra recomendaciones sin sustento:
+//  - Cada ítem nace de UN hallazgo real; el modelo no puede inventar hallazgos nuevos.
+//  - Toda cifra citada por el modelo debe existir en los datos enviados; si no, se descarta su texto
+//    y se usa una justificación generada solo con los datos.
+//  - Si Ollama no responde o devuelve JSON inválido, ese ítem se genera con plantillas (source: "reglas")
+//    y queda marcado, de modo que nunca se presenta como salida del modelo.
+import { CATEGORIES, computeStats, priorityOf } from '../shared/metrics.js';
+
+export const AI_CONFIG = () => ({
+  url: process.env.OLLAMA_URL || 'http://127.0.0.1:11434',
+  model: process.env.OLLAMA_MODEL || 'qwen2.5:3b',
+  timeoutMs: Number(process.env.OLLAMA_TIMEOUT_MS) || 90000,
+});
+
+export async function ollamaStatus() {
+  const cfg = AI_CONFIG();
+  try {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), 2500);
+    const r = await fetch(`${cfg.url}/api/tags`, { signal: ctl.signal });
+    clearTimeout(t);
+    const j = await r.json();
+    const models = (j.models || []).map((m) => m.name);
+    return { available: true, url: cfg.url, model: cfg.model, modelInstalled: models.some((m) => m === cfg.model || m.startsWith(cfg.model + ':')), models };
+  } catch (e) {
+    return { available: false, url: cfg.url, model: cfg.model, modelInstalled: false, models: [], error: e.name === 'AbortError' ? 'Tiempo de espera agotado' : e.message };
+  }
+}
+
+async function chatJSON(messages, { signal } = {}) {
+  const cfg = AI_CONFIG();
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), cfg.timeoutMs);
+  signal?.addEventListener?.('abort', () => ctl.abort());
+  try {
+    const r = await fetch(`${cfg.url}/api/chat`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ model: cfg.model, messages, stream: false, format: 'json', options: { temperature: 0.2, num_ctx: 4096 } }),
+      signal: ctl.signal,
+    });
+    if (!r.ok) throw new Error(`Ollama respondió ${r.status}`);
+    const j = await r.json();
+    const raw = j?.message?.content ?? '';
+    return { raw, parsed: JSON.parse(raw) };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// ---------- Anonimización ----------
+const EMAIL = /[\w.+-]+@[\w-]+\.[\w.-]+/g;
+const PHONE = /\b\d{7,}\b/g;
+export const anonymize = (text = '') => String(text).replace(EMAIL, '[correo]').replace(PHONE, '[número]');
+
+// ---------- Contexto enviado al modelo ----------
+export function buildFindingContext(bundle, finding, stats) {
+  const task = bundle.tasks.find((t) => t.id === finding.taskId);
+  const ts = task ? stats.byTask.find((x) => x.taskId === task.id) : null;
+  const prio = priorityOf(finding, bundle.participants.length);
+  return {
+    hallazgo: { codigo: finding.code, titulo: anonymize(finding.title), descripcion: anonymize(finding.description), evidencia: anonymize(finding.evidence || ''), heuristica: finding.heuristic, severidad: finding.severity, participantes_afectados: prio.affected, participantes_total: bundle.participants.length },
+    tarea: task ? { codigo: task.code, titulo: task.title, tasa_exito_pct: ts.successRate, mediana_segundos: ts.medianSeconds, errores_promedio: ts.meanErrors } : null,
+    prioridad_calculada: prio.level,
+  };
+}
+
+const allowedNumbers = (ctx, extra = []) => {
+  const set = new Set(extra.map(String));
+  const walk = (v) => {
+    if (typeof v === 'number') set.add(String(v));
+    else if (typeof v === 'string') (v.match(/\d+(?:[.,]\d+)?/g) || []).forEach((n) => set.add(n.replace(',', '.')));
+    else if (v && typeof v === 'object') Object.values(v).forEach(walk);
+  };
+  walk(ctx);
+  return set;
+};
+
+/** Verdadero si todas las cifras del texto aparecen en los datos de entrada (o son ordinales triviales 1–3). */
+export function numbersGrounded(text, ctx) {
+  const ok = allowedNumbers(ctx, ['1', '2', '3']);
+  const nums = (String(text).match(/\d+(?:[.,]\d+)?/g) || []).map((n) => n.replace(',', '.'));
+  return nums.every((n) => ok.has(n) || ok.has(String(Number(n))));
+}
+
+const SYSTEM = `Eres un analista de usabilidad que ayuda a un equipo SCRUM de una universidad.
+La aplicación evaluada es "Usability Test Dashboard": una herramienta web para registrar pruebas de usabilidad (evaluaciones, tareas, participantes, resultados, hallazgos), ver un dashboard y exportar reportes. Sus usuarios son evaluadores, moderadores e investigadores de usabilidad. NO es un sistema de enseñanza ni de otro dominio.
+Recibes UN hallazgo real de una evaluación de usabilidad con sus métricas. Propón la corrección más directa y concreta del problema descrito.
+Reglas estrictas:
+- En "historia", "como" es un rol de usuario de la aplicación (por ejemplo: evaluador de usabilidad); "quiero" y "para" NO deben empezar con las palabras "que" ni "para".
+- Los criterios deben ser verificables y distintos entre sí; no repitas la misma condición.
+- Responde SOLO con un objeto JSON válido, en español.
+- Usa únicamente los datos recibidos. No inventes cifras, participantes ni funciones que no se mencionen.
+- No cites números que no estén en los datos.
+- "categoria" debe ser exactamente una de: ${CATEGORIES.join(' | ')}.
+Formato:
+{"categoria":"...","historia":{"como":"...","quiero":"...","para":"..."},"tareas":[{"titulo":"...","detalle":"..."}],"criterios":["Dado ... cuando ... entonces ..."],"justificacion":"una o dos frases basadas en los datos"}
+Entre 2 y 4 tareas técnicas y entre 2 y 4 criterios de aceptación verificables.`;
+
+export const userPrompt = (ctx) => `Datos del hallazgo y sus métricas (JSON):\n${JSON.stringify(ctx, null, 1)}\n\nGenera la historia de usuario, las tareas técnicas y los criterios de aceptación para corregirlo.`;
+
+// ---------- Validación de la salida del modelo ----------
+const isStr = (s, min = 3) => typeof s === 'string' && s.trim().length >= min;
+export function validateDraft(d, ctx) {
+  const problems = [];
+  if (!d || typeof d !== 'object') return { ok: false, problems: ['No es un objeto'] };
+  const cat = CATEGORIES.find((c) => c.toLowerCase() === String(d.categoria || '').toLowerCase());
+  if (!cat) problems.push('categoría fuera de la lista');
+  const h = d.historia || {};
+  if (!isStr(h.como) || !isStr(h.quiero) || !isStr(h.para)) problems.push('historia incompleta');
+  const tareas = Array.isArray(d.tareas) ? d.tareas.filter((t) => t && isStr(t.titulo)) : [];
+  if (tareas.length < 1) problems.push('sin tareas técnicas');
+  const criterios = Array.isArray(d.criterios) ? d.criterios.filter((c) => isStr(c, 8)) : [];
+  if (criterios.length < 1) problems.push('sin criterios de aceptación');
+  if (problems.length) return { ok: false, problems };
+  let justificacion = isStr(d.justificacion, 8) ? d.justificacion.trim() : '';
+  let groundedNote = null;
+  const joined = [h.como, h.quiero, h.para, justificacion, ...tareas.map((t) => `${t.titulo} ${t.detalle || ''}`), ...criterios].join(' ');
+  if (!numbersGrounded(joined, ctx)) {
+    // Cifras que no están en los datos: se rechaza el borrador completo del modelo.
+    return { ok: false, problems: ['contiene cifras que no existen en los datos de la evaluación'] };
+  }
+  return {
+    ok: true,
+    value: {
+      category: cat,
+      story: { como: h.como.trim().replace(/^(un|una)\s+/i, '').replace(/[.]$/, ''), quiero: h.quiero.trim().replace(/^que\s+/i, '').replace(/[.]$/, ''), para: h.para.trim().replace(/^para\s+(que\s+)?/i, '').replace(/[.]$/, '') },
+      tasks: tareas.slice(0, 4).map((t) => ({ title: t.titulo.trim(), detail: String(t.detalle || '').trim() })),
+      criteria: criterios.slice(0, 4).map((c) => c.trim()),
+      rationale: justificacion,
+      groundedNote,
+    },
+  };
+}
+
+// ---------- Plantillas (respaldo sin IA) ----------
+const RULES = {
+  H1: { cat: 'Retroalimentación', quiero: 'ver siempre qué está pasando (cargando, guardado, error)', tasks: [['Agregar indicador de estado', 'Mostrar carga, éxito y error con texto y no solo con color.'], ['Anunciar cambios a lectores de pantalla', 'Usar una región aria-live para mensajes de estado.']], crit: ['Dado una acción en curso, cuando el sistema procesa, entonces se muestra un indicador con texto.', 'Dado que la acción termina, entonces aparece una confirmación visible y anunciada por lector de pantalla.'] },
+  H2: { cat: 'Etiquetado y contenido', quiero: 'entender las etiquetas sin conocer jerga técnica', tasks: [['Revisar y renombrar etiquetas', 'Sustituir términos técnicos por vocabulario del usuario.'], ['Validar etiquetas con participantes', 'Prueba rápida de comprensión con el glosario nuevo.']], crit: ['Dado el menú principal, cuando un usuario nuevo lo lee, entonces identifica cada opción sin ayuda.', 'Las etiquetas usan el mismo término en toda la aplicación.'] },
+  H3: { cat: 'Navegación', quiero: 'poder deshacer o salir de una acción sin perder mi trabajo', tasks: [['Agregar cancelar/deshacer', 'Incluir salida clara en formularios y diálogos.'], ['Conservar el borrador', 'Guardar el estado del formulario al navegar.']], crit: ['Dado un formulario a medias, cuando el usuario cancela, entonces regresa a la pantalla anterior sin errores.', 'Los datos digitados se conservan al volver.'] },
+  H4: { cat: 'Etiquetado y contenido', quiero: 'que los elementos iguales se vean y funcionen igual', tasks: [['Unificar componentes', 'Definir un solo estilo de botón, tabla y formulario.'], ['Documentar el sistema de diseño', 'Tokens de color, tipografía y espaciado.']], crit: ['Dado cualquier pantalla, cuando se comparan acciones equivalentes, entonces usan el mismo componente.', 'Los tokens de diseño se aplican sin valores sueltos.'] },
+  H5: { cat: 'Formularios', quiero: 'que el sistema me impida o me advierta de errores antes de cometerlos', tasks: [['Validar campos en línea', 'Mensaje junto al campo, con ejemplo del formato esperado.'], ['Confirmar acciones destructivas', 'Diálogo de confirmación con la consecuencia explicada.']], crit: ['Dado un campo inválido, cuando el usuario sale del campo, entonces ve el error junto al campo.', 'Las acciones destructivas piden confirmación explícita.'] },
+  H6: { cat: 'Navegación', quiero: 'reconocer las opciones en pantalla sin tener que recordarlas', tasks: [['Hacer visibles las acciones clave', 'Mostrar la acción principal en la cabecera con etiqueta de texto.'], ['Agregar etiquetas a los íconos', 'Texto visible o accesible en cada ícono.']], crit: ['Dado la pantalla principal, cuando el usuario busca la acción, entonces la ve sin abrir menús.', 'Cada ícono tiene etiqueta accesible.'] },
+  H7: { cat: 'Navegación', quiero: 'acceder más rápido a lo que uso con frecuencia', tasks: [['Agregar filtros y búsqueda', 'Filtrar por evaluación y tarea.'], ['Atajos de teclado', 'Documentar y mostrar los atajos principales.']], crit: ['Dado una lista larga, cuando el usuario filtra, entonces la lista se actualiza sin recargar.', 'Las acciones frecuentes son operables con teclado.'] },
+  H8: { cat: 'Visualización de datos', quiero: 'ver solo la información relevante, bien jerarquizada', tasks: [['Reducir ruido visual', 'Eliminar elementos que no aportan a la tarea.'], ['Aplicar jerarquía y proximidad', 'Agrupar datos relacionados.']], crit: ['Dado el dashboard, cuando se abre, entonces los indicadores clave se distinguen en menos de cinco segundos.', 'Los gráficos tienen título, unidades y leyenda.'] },
+  H9: { cat: 'Retroalimentación', quiero: 'entender qué falló y cómo corregirlo', tasks: [['Reescribir mensajes de error', 'Lenguaje claro, causa y siguiente paso.'], ['Estado vacío y de error de carga', 'Pantallas con explicación y acción de reintento.']], crit: ['Dado un error, cuando se muestra, entonces explica la causa y propone una acción.', 'Si fallan los datos, aparece un estado de error con botón de reintento.'] },
+  H10: { cat: 'Etiquetado y contenido', quiero: 'encontrar ayuda breve cuando la necesito', tasks: [['Ayuda contextual', 'Textos de apoyo junto a campos complejos.'], ['Página de ayuda', 'Guía de tareas frecuentes.']], crit: ['Dado un campo complejo, cuando el usuario lo enfoca, entonces ve una ayuda breve.', 'La ayuda es accesible por teclado.'] },
+};
+
+export function ruleDraft(finding, ctx) {
+  const key = (finding.heuristic || '').split(' ')[0];
+  const r = RULES[key] || RULES.H1;
+  const f = ctx.hallazgo;
+  const a11y = /contraste|teclado|foco|lector|etiqueta accesible|aria/i.test(`${finding.title} ${finding.description}`);
+  return {
+    category: a11y ? 'Accesibilidad' : r.cat,
+    story: { como: 'evaluador de usabilidad', quiero: `${r.quiero} (hallazgo ${f.codigo}: ${f.titulo})`, para: 'completar mis tareas con menos errores y en menos tiempo' },
+    tasks: r.tasks.map(([title, detail]) => ({ title, detail })),
+    criteria: r.crit,
+    rationale: dataRationale(ctx),
+  };
+}
+
+/** Justificación construida únicamente con datos (sin IA). */
+export function dataRationale(ctx) {
+  const f = ctx.hallazgo;
+  const t = ctx.tarea;
+  let s = `El hallazgo ${f.codigo} (severidad ${f.severidad}) afectó a ${f.participantes_afectados} de ${f.participantes_total} participantes`;
+  if (t) s += `; en la tarea ${t.codigo} la tasa de éxito fue ${t.tasa_exito_pct}% y la mediana de tiempo ${t.mediana_segundos} s`;
+  return s + '.';
+}
+
+export function ruleSummary(bundle, stats, items) {
+  const alta = items.filter((i) => i.priority === 'Alta').length;
+  const worst = [...stats.byTask].filter((t) => t.successRate != null).sort((a, b) => a.successRate - b.successRate)[0];
+  return `La evaluación "${bundle.evaluation.name}" reunió ${stats.participants} participantes y ${stats.attempts} intentos de tarea, con tasa de éxito de ${stats.successRate}% y mediana de ${stats.medianSeconds} s. ` +
+    (stats.sus.n ? `El SUS promedio fue ${stats.sus.mean} (${stats.sus.grade.label}). ` : '') +
+    `Se registraron ${bundle.findings.length} hallazgos, ${alta} de prioridad alta. ` +
+    (worst ? `La tarea con menor éxito fue ${worst.code} (${worst.successRate}%).` : '');
+}
+
+// ---------- Orquestación ----------
+/**
+ * Genera el borrador. onProgress({done,total,message}) permite mostrar avance en la interfaz.
+ * useAI=false fuerza el modo de plantillas (útil sin Ollama).
+ */
+export async function generateBacklog(bundle, { useAI = true, onProgress = () => {} } = {}) {
+  const stats = computeStats(bundle);
+  const cfg = AI_CONFIG();
+  const status = useAI ? await ollamaStatus() : { available: false, error: 'IA desactivada por el usuario' };
+  const aiUp = useAI && status.available && status.modelInstalled;
+  const log = [];
+  if (useAI && !aiUp) log.push(`IA no disponible (${status.error || `modelo ${cfg.model} no instalado`}); se usan plantillas basadas en datos.`);
+
+  const open = bundle.findings.filter((f) => f.severity > 0 && f.status !== 'validado');
+  const ranked = open
+    .map((f) => ({ f, p: priorityOf(f, bundle.participants.length) }))
+    .sort((a, b) => b.p.score - a.p.score || b.f.severity - a.f.severity);
+
+  const total = ranked.length + 1;
+  const items = [];
+  const calls = [];
+  let n = 0;
+  for (const { f, p } of ranked) {
+    n++;
+    onProgress({ done: n - 1, total, message: `Procesando ${f.code}…` });
+    const ctx = buildFindingContext(bundle, f, stats);
+    let draft = null;
+    let source = 'reglas';
+    let note = null;
+    if (aiUp) {
+      try {
+        const messages = [{ role: 'system', content: SYSTEM }, { role: 'user', content: userPrompt(ctx) }];
+        const { raw, parsed } = await chatJSON(messages);
+        const v = validateDraft(parsed, ctx);
+        calls.push({ finding: f.code, ok: v.ok, problems: v.problems || [], response: raw });
+        if (v.ok) { draft = v.value; source = 'ia'; if (!draft.rationale) { draft.rationale = dataRationale(ctx); } }
+        else note = `Salida del modelo descartada: ${v.problems.join('; ')}`;
+      } catch (e) {
+        note = `Error con el modelo: ${e.name === 'AbortError' ? 'tiempo de espera agotado' : e.message}`;
+        calls.push({ finding: f.code, ok: false, problems: [note], response: null });
+      }
+      if (note) log.push(`${f.code}: ${note}. Se usó plantilla.`);
+    }
+    if (!draft) draft = ruleDraft(f, ctx);
+    items.push({
+      id: `HU-${String(n).padStart(2, '0')}`,
+      findingId: f.id,
+      findingCode: f.code,
+      findingTitle: f.title,
+      priority: p.level,
+      priorityScore: p.score,
+      priorityBasis: `severidad ${f.severity} × ${p.affected}/${bundle.participants.length} participantes afectados = ${p.score}`,
+      category: draft.category,
+      story: draft.story,
+      tasks: draft.tasks.map((t, i) => ({ code: `T-${String(n).padStart(2, '0')}.${i + 1}`, ...t })),
+      criteria: draft.criteria,
+      rationale: draft.rationale,
+      source,
+      status: 'pendiente',
+      edited: false,
+    });
+  }
+
+  // Resumen ejecutivo
+  onProgress({ done: ranked.length, total, message: 'Redactando resumen…' });
+  let summary = ruleSummary(bundle, stats, items);
+  let summarySource = 'reglas';
+  if (aiUp && items.length) {
+    try {
+      // La IA solo interpreta las métricas (sin códigos de hallazgo): la lista de hallazgos
+      // priorizados la agrega el código con datos exactos, para que nunca se mezclen.
+      const sctx = { evaluacion: bundle.evaluation.name, participantes: stats.participants, intentos_de_tarea: stats.attempts, tasa_de_exito_porcentaje: stats.successRate, mediana_de_tiempo_segundos: stats.medianSeconds, puntaje_SUS_de_0_a_100: stats.sus.mean, hallazgos_total: items.length, hallazgos_prioridad_alta: items.filter((i) => i.priority === 'Alta').length };
+      const { raw, parsed } = await chatJSON([
+        { role: 'system', content: 'Eres analista de usabilidad. Responde SOLO con JSON {"resumen":"..."} en español: 2 o 3 frases que interpreten los resultados recibidos. El puntaje SUS va de 0 a 100 y NO es satisfacción. Usa cada cifra con su nombre exacto, no inventes cifras y no menciones códigos de hallazgo.' },
+        { role: 'user', content: JSON.stringify(sctx) },
+      ]);
+      const ok = isStr(parsed?.resumen, 20) && numbersGrounded(parsed.resumen, sctx) && !/H-?\d+/i.test(parsed.resumen);
+      calls.push({ finding: 'resumen', ok, problems: ok ? [] : ['resumen descartado (vacío, con cifras ausentes de los datos o con códigos de hallazgo)'], response: raw });
+      if (ok) {
+        const top = items.slice(0, 3).map((i) => `${i.findingCode} (${i.findingTitle})`).join('; ');
+        summary = `${parsed.resumen.trim()} Hallazgos priorizados: ${top}.`; summarySource = 'ia';
+      } else log.push('Resumen del modelo descartado; se usó el resumen generado con datos.');
+    } catch (e) {
+      log.push(`Resumen: ${e.message}; se usó el resumen generado con datos.`);
+    }
+  }
+  onProgress({ done: total, total, message: 'Listo' });
+
+  return {
+    evaluationId: bundle.evaluation.id,
+    generatedAt: new Date().toISOString(),
+    engine: { model: aiUp ? cfg.model : null, url: aiUp ? cfg.url : null, aiAvailable: aiUp, summarySource },
+    summary,
+    items,
+    decisions: [],
+    log,
+    evidence: { systemPrompt: SYSTEM, calls },
+  };
+}

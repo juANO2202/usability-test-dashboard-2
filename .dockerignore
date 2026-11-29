@@ -1,0 +1,13 @@
+node_modules
+client/dist
+data
+.env
+.git
+*.log
+docs
+evaluation
+evidence
+scrum
+ai
+design-system
+tests

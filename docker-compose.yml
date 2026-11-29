@@ -1,0 +1,39 @@
+# Aplicación + IA local (Ollama) en contenedores.
+#   docker compose up --build            -> http://localhost:3001
+# La primera vez se descarga el modelo (≈ 1,9 GB); el servicio "modelo" termina cuando acaba.
+# Sin GPU funciona en CPU (más lento). La base de datos es un archivo JSON guardado en el volumen "utd-data".
+services:
+  app:
+    build: .
+    ports:
+      - "3001:3001"
+    environment:
+      OLLAMA_URL: http://ollama:11434
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:3b}
+      OLLAMA_TIMEOUT_MS: ${OLLAMA_TIMEOUT_MS:-180000}
+    volumes:
+      - utd-data:/app/data
+    depends_on:
+      - ollama
+    restart: unless-stopped
+
+  ollama:
+    image: ollama/ollama:latest
+    volumes:
+      - ollama-models:/root/.ollama
+    # El puerto no se publica: solo la app lo usa. Para usar tu Ollama del equipo en vez de este,
+    # elimina este servicio y define OLLAMA_URL=http://host.docker.internal:11434 en "app".
+    restart: unless-stopped
+
+  modelo:
+    image: ollama/ollama:latest
+    depends_on:
+      - ollama
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    entrypoint: ["ollama", "pull", "${OLLAMA_MODEL:-qwen2.5:3b}"]
+    restart: "no"
+
+volumes:
+  utd-data:
+  ollama-models:
