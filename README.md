@@ -40,7 +40,15 @@ npm start           # http://localhost:3001  (API + interfaz)
 
 Modo desarrollo con recarga (interfaz en 5173, API en 3001): `npm run dev`.
 
-### Con Docker (aplicación + IA en contenedores)
+### Con Docker Hub (sin compilar; para compañeros)
+
+```bash
+docker compose -f docker-compose.hub.yml up      # http://localhost:3001
+```
+
+Descarga la imagen publicada [`juano2202/utd-app`](https://hub.docker.com/r/juano2202/utd-app) (app + base de datos, con datos DEMO al primer arranque), el Ollama oficial y el modelo `qwen2.5:3b`. Para empezar en blanco: `SEED_DEMO=false docker compose -f docker-compose.hub.yml up`.
+
+### Con Docker (construyendo desde el código)
 
 ```bash
 docker compose up --build        # http://localhost:3001
