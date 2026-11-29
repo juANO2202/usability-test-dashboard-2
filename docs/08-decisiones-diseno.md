@@ -26,4 +26,4 @@ Rejilla con `auto-fit/minmax`; tablas con desplazamiento interno (`overflow-x`) 
 
 ## Correspondencia prototipo ↔ software
 
-El prototipo navegable (`docs/prototipo/index.html`) define las seis pantallas principales; cada una tiene su página implementada con el mismo nombre y orden de contenidos.
+El prototipo navegable en Figma (https://www.figma.com/design/tbzTfbV0wPz4Dnpx9cprFY, 6 pantallas enlazadas; copia HTML en `docs/prototipo/index.html`) define las seis pantallas principales; cada una tiene su página implementada con el mismo nombre y orden de contenidos.

@@ -2,7 +2,7 @@
 
 El presente informe documenta el rediseño, la implementación y la validación de Usability Test Dashboard 2.0, una aplicación web para planificar, registrar, analizar y comunicar pruebas de usabilidad. El equipo incorporó principios de diseño centrado en el usuario, accesibilidad, un módulo de inteligencia artificial que propone un borrador de Sprint Backlog y la gestión ágil mediante SCRUM.
 
-**Enlaces.** Repositorio: https://github.com/juANO2202/usability-test-dashboard-2. Aplicativo: ejecución local o con Docker (imagen publicada en https://hub.docker.com/r/juano2202/utd-app; instrucciones en el README del repositorio). Prototipo: `docs/prototipo/index.html` y [COMPLETAR enlace de Figma si se publica]. Versión evaluable: etiqueta v2.0.0.
+**Enlaces.** Repositorio: https://github.com/juANO2202/usability-test-dashboard-2. Aplicativo: ejecución local o con Docker (imagen publicada en https://hub.docker.com/r/juano2202/utd-app; instrucciones en el README del repositorio). Prototipo: `docs/prototipo/index.html` y Figma (https://www.figma.com/design/tbzTfbV0wPz4Dnpx9cprFY). Versión evaluable: etiqueta v2.0.0.
 
 # 2. Objetivos
 

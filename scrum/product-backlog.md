@@ -19,6 +19,6 @@ Prioridad: **MoSCoW**. Estado: ✔ hecho en el código · ◐ requiere evidencia
 | PB-13 | Como docente, quiero distinguir datos DEMO de datos reales | Must | Insignia y aviso en exportaciones | RF-13 | ✔ | #__ |
 | PB-14 | Como equipo, queremos pruebas con usuarios reales (inicial y final) para sustentar las mejoras | Must | ≥ 5 participantes por versión con SUS | — | ◐ | #__ |
 | PB-15 | Como equipo, queremos la revisión de accesibilidad con evidencia | Must | `plantilla-accesibilidad.md` completa | RNF-02/03 | ◐ | #__ |
-| PB-16 | Como equipo, queremos un prototipo publicado en Figma/Penpot | Should | Enlace navegable | — | ☐ | #__ |
+| PB-16 | Como equipo, queremos un prototipo publicado en Figma/Penpot | Should | Enlace navegable | — | ✔ | #__ |
 | PB-17 | Como equipo, queremos desplegar la aplicación | Could | URL pública | — | ☐ | #__ |
 | PB-18 | Como evaluador, quiero editar el plan y las observaciones desde móvil | Could | Pruebas en 375 px | RNF-01 | ◐ | #__ |

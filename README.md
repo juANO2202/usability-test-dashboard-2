@@ -23,7 +23,7 @@ Proyecto integrador de Interacción Humano–Computador · Universidad Técnica 
 |---|---|
 | Repositorio | https://github.com/juANO2202/usability-test-dashboard-2 |
 | Aplicativo | Local o Docker (ver abajo) · imagen: https://hub.docker.com/r/juano2202/utd-app |
-| Prototipo navegable | `docs/prototipo/index.html` (HTML navegable) · Figma: [COMPLETAR si se publica] |
+| Prototipo navegable | Figma: https://www.figma.com/design/tbzTfbV0wPz4Dnpx9cprFY (6 pantallas con enlaces de navegación) · alternativa HTML: `docs/prototipo/index.html` |
 | Informe técnico final | `evidence/Informe_Tecnico_Final.pdf` |
 | Versión evaluable | Etiqueta `v2.0.0` en la rama `main` |
 
