@@ -130,3 +130,30 @@ test('captura: el menú se separa del contenido y la propuesta reproduce encabez
   assert.ok(!/Tablero/.test(html), 'el menú no se mezcla con los botones');
   assert.match(html, /aria-label="Menú principal"/);
 });
+
+test('Analizar con «datos de ejemplo»: participantes, resultados y SUS simulados, coherentes y marcados DEMO', async () => {
+  const server = createApp().listen(0);
+  const base = `http://127.0.0.1:${server.address().port}/api`;
+  const post = (p, body) => fetch(`${base}${p}`, { method: 'POST', headers: json, body: JSON.stringify(body) });
+  try {
+    const plain = await (await post('/analyze', { html: PAGE, url: 'https://app.test/a', name: 'TEST sin ejemplo' })).json();
+    const p0 = await (await fetch(`${base}/evaluations/${plain.evaluationId}`)).json();
+    assert.equal(p0.participants.length, 0);
+    assert.equal(p0.evaluation.isDemo, false);
+
+    const r = await (await post('/analyze', { html: PAGE, url: 'https://app.test/b', name: 'TEST con ejemplo', sample: true })).json();
+    assert.equal(r.sample.participants, 5);
+    const d = await (await fetch(`${base}/evaluations/${r.evaluationId}`)).json();
+    assert.equal(d.evaluation.isDemo, true, 'marcada DEMO: los datos son ficticios');
+    assert.deepEqual(d.participants.map((p) => p.code), ['P01', 'P02', 'P03', 'P04', 'P05']);
+    assert.equal(d.results.length, 5 * d.tasks.length);
+    assert.equal(d.sus.length, 5);
+    assert.ok(d.sus.every((s) => s.score >= 0 && s.score <= 100));
+    assert.ok(d.results.every((x) => /simulado/i.test(x.notes)));
+    assert.ok(d.findings.filter((f) => f.severity > 0).every((f) => f.participantIds.length > 0), 'cada hallazgo tiene afectados');
+    const again = await (await post('/analyze', { html: PAGE, url: 'https://app.test/b', name: 'TEST con ejemplo', sample: true })).json();
+    const d2 = await (await fetch(`${base}/evaluations/${again.evaluationId}`)).json();
+    assert.equal(d2.stats.sus.mean != null, true, 'el dashboard puede calcular el SUS');
+    for (const id of [plain.evaluationId, r.evaluationId, again.evaluationId]) await fetch(`${base}/evaluations/${id}`, { method: 'DELETE' });
+  } finally { server.close(); }
+});

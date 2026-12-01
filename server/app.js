@@ -10,6 +10,7 @@ import { toMarkdown, toPdf } from './exporters.js';
 import { buildMatrices, generatePrototype, screenView, validateAudit } from './audit.js';
 import { analyzeHtml, fetchPage, validateUrl, AnalyzeError } from './analyzer.js';
 import { createEvaluation, addScreen } from './screens.js';
+import { addSampleData } from './sample.js';
 import { renderPage, openSession, sessionStatus, closeSession, captureSession } from './browser.js';
 import { seedDemo, seedDashboardDemo, removeDemo } from './seed-data.js';
 
@@ -361,8 +362,9 @@ export function createApp() {
     const a = analyzeHtml(s.html, { url: s.finalUrl, measures: s.measures });
     const db = load();
     const { ev, findings } = createEvaluation(db, a, { url: s.finalUrl, name: req.body?.name, mode: s.mode, truncated: s.truncated });
+    const sample = req.body?.sample === true ? addSampleData(db, ev.id) : null; // participantes, resultados y SUS simulados (evaluación marcada DEMO)
     save();
-    res.status(201).json({ evaluationId: ev.id, name: ev.name, pageType: a.pageType, findings, warnings: [...a.warnings, ...(s.truncated ? ['La página superó 2 MB y se analizó solo el inicio.'] : [])], stats: a.stats });
+    res.status(201).json({ evaluationId: ev.id, name: ev.name, pageType: a.pageType, findings, sample, warnings: [...a.warnings, ...(s.truncated ? ['La página superó 2 MB y se analizó solo el inicio.'] : [])], stats: a.stats });
   }));
 
   // Añade una pantalla (URL, HTML pegado o navegador) a una evaluación que ya existe.
@@ -388,7 +390,7 @@ export function createApp() {
   // Recorre la sesión abierta y crea UNA evaluación con todas las pantallas (o las añade a la evaluación indicada).
   app.post('/api/browser/capture', wrap(async (req, res) => {
     if (!needLocal(req, res)) return;
-    const { name, evaluationId, onlyCurrent } = req.body || {};
+    const { name, evaluationId, onlyCurrent, sample } = req.body || {};
     const max = Math.min(Math.max(Number(req.body?.maxScreens) || 12, 1), 30);
     if (evaluationId && !load().evaluations.some((x) => x.id === evaluationId)) return notFound(res, 'Evaluación');
     let screens;
@@ -406,8 +408,9 @@ export function createApp() {
       const r = addScreen(db, evId, analyzeHtml(sc.html, { url: sc.url, measures: sc.measures }), sc.url);
       added += r.added; merged += r.merged;
     }
+    const simulated = !evaluationId && sample === true ? addSampleData(db, evId) : null; // solo al crear la evaluación, con todas las pantallas ya analizadas
     save();
-    res.status(201).json({ evaluationId: evId, name: evName, screens: screens.map((s) => new URL(s.url).pathname), findingsAdded: added, findingsMerged: merged });
+    res.status(201).json({ evaluationId: evId, name: evName, sample: simulated, screens: screens.map((s) => new URL(s.url).pathname), findingsAdded: added, findingsMerged: merged });
   }));
 
   // ---------- Auditoría de interfaz (matrices) y propuesta de interfaz con IA ----------

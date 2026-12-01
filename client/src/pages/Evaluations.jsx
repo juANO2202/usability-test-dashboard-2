@@ -48,7 +48,7 @@ export default function Evaluations() {
               </dl>
               <div className="row spread" style={{ marginTop: 16 }}>
                 <StatusBadge status={e.status} />
-                <span className="actions"><Link className="btn sm" to={`/resultados?e=${e.id}`}>Resultados</Link><Link className="btn sm" to={`/evaluaciones/${e.id}`}>Abrir</Link>{!e.isDemo && !e.preloaded && <Button size="sm" variant="danger" onClick={() => setConfirm({ id: e.id, name: e.name })} aria-label={`Eliminar ${e.name}`} icon="trash" />}</span>
+                <span className="actions"><Link className="btn sm" to={`/resultados?e=${e.id}`}>Resultados</Link><Link className="btn sm" to={`/evaluaciones/${e.id}`}>Abrir</Link>{!e.preloaded && <Button size="sm" variant="danger" onClick={() => setConfirm({ id: e.id, name: e.name })} aria-label={`Eliminar ${e.name}`} icon="trash" />}</span>
               </div>
             </article>
           ))}

@@ -15,11 +15,12 @@ export default function Analyze() {
   const [done, setDone] = useState(null);
   const [target, setTarget] = useState(''); // '' = evaluación nueva
   const evalList = useEvaluations();
-  const evals = (evalList.data || []).filter((x) => !x.isDemo);
+  const evals = evalList.data || [];
   const [render, setRender] = useState(false);
   const [local, setLocal] = useState(false);
   const [maxScreens, setMaxScreens] = useState(12);
   const [onlyCurrent, setOnlyCurrent] = useState(false);
+  const [sample, setSample] = useState(true); // participantes, resultados y SUS simulados para la demostración
   const [win, setWin] = useState({ open: false });
 
   const fail = (x, fallback) => setErr({ message: x instanceof ApiError ? x.message : fallback, fields: x.fields || {} });
@@ -29,7 +30,7 @@ export default function Analyze() {
     e.preventDefault();
     reset();
     try {
-      const body = mode === 'url' ? { url, name, render, allowLocal: local } : { html, url, name };
+      const body = mode === 'url' ? { url, name, render, allowLocal: local, sample: sample && !target } : { html, url, name, sample: sample && !target };
       const r = await post(target ? `/evaluations/${target}/screens` : '/analyze', body);
       const added = r.findings ?? r.added;
       toast(target ? `Pantalla añadida (${r.added} hallazgos nuevos, ${r.merged} repetidos agrupados).` : `Análisis listo: ${added} hallazgos.`);
@@ -45,7 +46,7 @@ export default function Analyze() {
   const capture = async () => {
     reset();
     try {
-      const r = await post('/browser/capture', { name, evaluationId: target || undefined, maxScreens: Number(maxScreens) || 12, onlyCurrent });
+      const r = await post('/browser/capture', { name, evaluationId: target || undefined, maxScreens: Number(maxScreens) || 12, onlyCurrent, sample: sample && !target });
       toast(r.screens.length === 1 ? `Se analizó la pantalla ${r.screens[0]}.` : `Se analizaron ${r.screens.length} pantallas en una sola evaluación.`);
       setWin({ open: false });
       nav(`/evaluaciones/${r.evaluationId}/auditoria`);
@@ -112,6 +113,7 @@ export default function Analyze() {
               {(p) => <textarea {...p} rows={10} value={html} onChange={(e) => setHtml(e.target.value)} spellCheck={false} />}
             </Field>
           )}
+          <label style={{ display: 'block', margin: '8px 0' }}><input type="checkbox" checked={sample && !target} disabled={!!target} onChange={(e) => setSample(e.target.checked)} /> Agregar participantes, resultados y SUS de ejemplo para la demostración (<strong>simulados</strong>: la evaluación queda marcada DEMO y las pantallas y exportaciones avisan que son ficticios){target && ' — no aplica al añadir a una evaluación existente'}</label>
           <Notice tone="info">Sin navegador el análisis es <strong>estático</strong>: comprueba etiquetas, texto alternativo, idioma, título, encabezados, nombres accesibles, autocomplete y recuperación de contraseña. Con navegador además se mide el contraste y el tamaño de los controles. El recorrido con teclado y los principios de Gestalt quedan «no verificados» para completarlos a mano en la pestaña Auditoría.</Notice>
           {mode !== 'browser' && (
             <div className="row" style={{ marginTop: 16 }}>
