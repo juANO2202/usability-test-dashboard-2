@@ -223,7 +223,7 @@ export default function Audit({ d }) {
                 {screens.map((u) => <option key={u} value={u}>{shortUrl(u)}{done.has(u) ? ' ✓' : ''}</option>)}
               </select>
             </label>
-            <Button icon="spark" disabled={busy} onClick={generateAll}>Generar las {screens.length} pantallas</Button>
+            <Button variant="primary" icon="spark" loading={busy} onClick={generateAll}>{done.size ? `Regenerar las ${screens.length} pantallas` : `Generar las ${screens.length} pantallas`}</Button>
             {progress && <span className="muted small" role="status">{progress}</span>}
           </div>
         )}
@@ -233,13 +233,13 @@ export default function Audit({ d }) {
           </Notice>
         )}
         <div className="row">
-          <Button variant="primary" icon="spark" loading={busy} onClick={generate}>{proto ? 'Regenerar interfaz' : 'Generar interfaz'}</Button>
+          {screens.length <= 1 && <Button variant="primary" icon="spark" loading={busy} onClick={generate}>{proto ? 'Regenerar interfaz' : 'Generar interfaz'}</Button>}
           <label className="row small" style={{ gap: 6 }}><input type="checkbox" checked={useAI} onChange={(e) => setUseAI(e.target.checked)} /> Usar IA local (Ollama); si no está disponible se usa plantilla</label>
           <label className="row small" style={{ gap: 6 }} title="La IA escribe toda la página: varios minutos en un equipo sin GPU y el resultado suele ser peor que la plantilla."><input type="checkbox" checked={full && useAI} disabled={!useAI} onChange={(e) => setFull(e.target.checked)} /> Rediseño completo con IA (lento)</label>
           {busy && <span className="muted small" role="status">{full && useAI ? 'La IA escribe toda la página: puede tardar varios minutos…' : 'Generando (unos segundos)…'}</span>}
           {proto && <Button icon="download" onClick={() => download(`/evaluations/${id}/prototype.html${current ? `?screen=${encodeURIComponent(current)}` : ''}`, 'propuesta-interfaz.html').catch((e) => toast(e.message, 'error'))}>Descargar HTML</Button>}
         </div>
-        {!proto ? <Empty title="Aún no hay propuesta">Pulsa «Generar interfaz» para crear la pantalla rediseñada.</Empty> : (
+        {!proto ? <Empty title="Aún no hay propuesta">{screens.length > 1 ? `Pulsa «Generar las ${screens.length} pantallas» para crear todos los rediseños; luego cambia de pantalla con el selector o con el menú de la vista previa.` : 'Pulsa «Generar interfaz» para crear la pantalla rediseñada.'}</Empty> : (
           <div className="stack" style={{ marginTop: 16 }}>
             <p><span className={`badge ${proto.source === 'ia' ? 'good' : 'warn'}`}>{proto.source === 'ia' ? (proto.mode === 'textos' ? `IA redactó los textos · ${proto.model}` : `IA · ${proto.model}`) : 'Plantilla basada en hallazgos'}</span> <span className="muted small">Generada {new Date(proto.generatedAt).toLocaleString('es-EC')}</span></p>
             {proto.log.map((l, i) => <Notice key={i} tone="warn">{l}</Notice>)}
