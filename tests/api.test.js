@@ -212,17 +212,22 @@ test('rutas inexistentes y JSON roto responden con errores claros', async () => 
   assert.equal(r.status, 400);
 });
 
-test('Cargar datos demo: precarga el ejemplo de AutoSolución (sin resultados inventados) y se quita sin duplicarse', async () => {
+test('Cargar datos demo: precarga AutoSolución con resultados simulados marcados DEMO, sin duplicarse, y se quita', async () => {
   const a = await call('POST', '/api/demo/seed');
   assert.equal(a.status, 201);
   assert.equal(a.json.created, true);
-  const again = await call('POST', '/api/demo/seed');
-  assert.equal(again.json.created, false, 'no se duplica ni pisa lo registrado');
+  assert.equal((await call('POST', '/api/demo/seed')).json.created, false, 'no se duplica ni pisa lo registrado');
   const ev = (await call('GET', '/api/evaluations')).json.find((e) => e.preloaded);
   assert.ok(/AutoSoluci/.test(ev.name));
-  assert.equal(ev.isDemo, false, 'no se marca como datos ficticios');
+  assert.equal(ev.isDemo, true, 'los resultados son simulados: queda marcada como DEMO');
   assert.deepEqual([ev.counts.tasks, ev.counts.participants, ev.counts.findings], [4, 5, 5]);
-  assert.equal(ev.successRate, null, 'sin resultados inventados');
+  const d = (await call('GET', `/api/evaluations/${ev.id}`)).json;
+  assert.equal(d.results.length, 20);
+  assert.equal(d.sus.length, 5);
+  assert.equal(d.stats.byTask.find((t) => t.code === 'T2').successRate, 0, 'T2 coincide con el hallazgo: no hay recuperación de contraseña');
+  assert.ok(d.stats.sus.mean > 40 && d.stats.sus.mean < 51, `SUS ${d.stats.sus.mean}`);
+  assert.ok(d.findings.every((f) => f.participantIds.length > 0));
+  assert.ok(d.results.every((r) => /simulado/i.test(r.notes)));
   assert.equal((await call('DELETE', '/api/demo')).json.removed, 1);
   assert.ok(!(await call('GET', '/api/evaluations')).json.some((e) => e.preloaded));
 });

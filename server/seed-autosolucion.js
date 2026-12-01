@@ -1,18 +1,19 @@
 // Ejemplo precargado para la prueba de usabilidad del login de AutoSolución
 // (https://autosolucion-mecanica-a8194d62bbbf.herokuapp.com/login). Es lo que carga el botón «Cargar datos demo».
-//  - plan, 4 tareas y 5 participantes (solo códigos P01–P05) listos para registrar en vivo;
-//  - hallazgos REALES medidos sobre la pantalla (2026-11-30), lista WCAG y Gestalt.
-// NO inventa resultados ni SUS: esos se registran durante la prueba. El consentimiento queda «pendiente»
-// (consent: false) hasta que cada estudiante lo firme. No guarda credenciales.
-// La evaluación lleva preloaded: true (no isDemo): no se marca como ficticia, pero se quita con «Quitar datos demo».
+//  - plan, 4 tareas y 5 participantes (solo códigos P01–P05);
+//  - hallazgos REALES medidos sobre la pantalla (2026-11-30), lista WCAG y Gestalt;
+//  - por defecto, resultados y SUS SIMULADOS (la evaluación queda marcada DEMO: ficticios). Con withResults: false
+//    quedan vacíos para registrarlos en una prueba real (isDemo: false). El consentimiento queda «pendiente».
+// No guarda credenciales. Lleva preloaded: true y se quita con «Quitar datos demo».
 import { load, save, uid, now } from './db.js';
+import { susScore } from '../shared/metrics.js';
 
 export const AUTOSOLUCION_NAME = 'AutoSolución — Inicio de sesión (prueba de usabilidad)';
 const OLD_NAMES = [AUTOSOLUCION_NAME, 'AutoSolución — Inicio de sesión (evaluación heurística)'];
 const NAME = AUTOSOLUCION_NAME;
 
 /** Crea la evaluación. Si ya existe no hace nada (para no pisar resultados registrados), salvo replace: true. */
-export function seedAutosolucion({ replace = false } = {}) {
+export function seedAutosolucion({ replace = false, withResults = true } = {}) {
   const db = load();
   const existing = db.evaluations.filter((e) => OLD_NAMES.includes(e.name));
   if (existing.length && !replace) return { created: false, message: 'El ejemplo de AutoSolución ya está cargado.' };
@@ -92,6 +93,34 @@ db.audits.push({
     'H-05': { effort: 'Medio', proposal: 'Agregar la casilla «Mantener sesión iniciada» con una sesión de duración limitada.' },
   },
 });
+
+  // Resultados y SUS SIMULADOS para poder mostrar el dashboard completo sin hacer la prueba. Se marcan como datos
+  // de demostración (isDemo): pantalla, comparaciones y exportaciones avisan que son ficticios. Son coherentes con los
+  // hallazgos reales: el login no tiene recuperación de contraseña, así que T2 no se completa; T3 casi nunca; T4 falla
+  // en quien confunde «Instalar» con «Iniciar sesión».
+  if (withResults) {
+    ev.isDemo = true;
+    ev.status = 'en curso';
+    const parts = db.participants.filter((p) => p.evaluationId === ev.id);
+    const pid = (code) => parts.find((p) => p.code === code).id;
+    const SIM = 'Dato simulado para la demostración.';
+    parts.forEach((p) => { p.notes = 'Participante simulado (datos de ejemplo). Consentimiento informado pendiente de firma el día de la prueba real.'; });
+    // [participante, tarea, éxito, segundos, errores, satisfacción 1–5]
+    const RESULTS = [
+      ['P01', 'T1', 1, 18, 0, 5], ['P02', 'T1', 1, 24, 0, 5], ['P03', 'T1', 1, 31, 1, 4], ['P04', 'T1', 1, 42, 1, 3], ['P05', 'T1', 1, 55, 2, 3],
+      ['P01', 'T2', 0, 75, 3, 2], ['P02', 'T2', 0, 90, 4, 1], ['P03', 'T2', 0, 68, 3, 2], ['P04', 'T2', 0, 110, 5, 1], ['P05', 'T2', 0, 120, 4, 1],
+      ['P01', 'T3', 1, 35, 1, 3], ['P02', 'T3', 0, 52, 2, 2], ['P03', 'T3', 0, 64, 3, 2], ['P04', 'T3', 0, 85, 3, 1], ['P05', 'T3', 0, 90, 3, 1],
+      ['P01', 'T4', 1, 12, 0, 5], ['P02', 'T4', 1, 15, 0, 4], ['P03', 'T4', 1, 22, 1, 4], ['P04', 'T4', 0, 38, 2, 3], ['P05', 'T4', 0, 45, 3, 2],
+    ];
+    db.results.push(...RESULTS.map(([p, t, ok, seconds, errors, satisfaction]) => ({
+      id: uid('re'), evaluationId: ev.id, participantId: pid(p), taskId: tid(t), success: !!ok, seconds, errors, satisfaction, notes: SIM, createdAt: now(),
+    })));
+    const SUS = { P01: [4, 2, 4, 2, 4, 2, 4, 2, 4, 2], P02: [3, 3, 3, 3, 3, 2, 4, 3, 3, 3], P03: [3, 3, 3, 4, 3, 3, 3, 3, 3, 4], P04: [2, 4, 2, 4, 3, 4, 3, 4, 2, 4], P05: [2, 4, 3, 4, 2, 4, 3, 4, 2, 5] };
+    db.sus.push(...Object.entries(SUS).map(([p, answers]) => ({ id: uid('su'), evaluationId: ev.id, participantId: pid(p), answers, score: susScore(answers), createdAt: now() })));
+    // Participantes afectados por cada hallazgo (según los resultados simulados).
+    const AFFECTED = { 'H-01': ['P01', 'P02', 'P03', 'P04', 'P05'], 'H-02': ['P02', 'P03', 'P04', 'P05'], 'H-03': ['P04', 'P05'], 'H-04': ['P03', 'P04', 'P05'], 'H-05': ['P01', 'P02'] };
+    for (const f of db.findings.filter((x) => x.evaluationId === ev.id)) f.participantIds = (AFFECTED[f.code] || []).map(pid);
+  }
   save();
-  return { created: true, evaluationId: ev.id, evaluations: [ev.id], tasks: tasks.length, participants: PROFILES.length };
+  return { created: true, evaluationId: ev.id, evaluations: [ev.id], tasks: tasks.length, participants: PROFILES.length, simulatedResults: withResults };
 }

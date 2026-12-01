@@ -4,7 +4,7 @@ Aplicación web para **planificar, registrar, analizar y comunicar pruebas de us
 
 Proyecto integrador de Interacción Humano–Computador · Universidad Técnica de Ambato · FISEI · Carrera de Software · Quinto semestre.
 
-> **Aviso sobre los datos.** El botón **«Cargar datos demo»** precarga la evaluación de **AutoSolución** (plan, 4 tareas, 5 participantes P01–P05 y 5 hallazgos medidos en su login), con los resultados y el SUS **vacíos** para registrarlos en la prueba; el consentimiento de cada participante queda pendiente. El conjunto ficticio del propio dashboard (insignia amarilla *DEMO*) se carga solo por API con `{"set":"dashboard"}` y para poder recorrer el flujo completo. No son resultados reales de usuarios. Se eliminan con un clic (*Evaluaciones → Quitar datos demo*) o con `npm run reset`. Los resultados reales del equipo se registran desde la interfaz.
+> **Aviso sobre los datos.** El botón **«Cargar datos demo»** precarga la evaluación de **AutoSolución**: plan, 4 tareas, 5 participantes (P01–P05), 5 hallazgos medidos en su login y **resultados y SUS SIMULADOS** (20 intentos, 5 cuestionarios; SUS 46,5). Por ser simulados, la evaluación lleva la insignia amarilla *DEMO* y las pantallas y exportaciones avisan que son ficticios: **no los presentes como resultados reales**. Para una prueba real, usa `npm run seed:autosolucion -- --replace --empty` (con el servidor apagado) y registra tus propios resultados. El consentimiento de cada participante queda pendiente. El conjunto ficticio del propio dashboard solo se carga por API con `{"set":"dashboard"}`.
 
 > **¿Por dónde empiezo?** La pantalla de **Inicio** ofrece dos caminos con los pasos numerados (A: evaluar una página existente; B: probar con usuarios) y te indica tu siguiente paso. El menú sigue el mismo orden: 1 · Analizar página → 2 · Evaluaciones → 3 · Resultados → 4 · Backlog con IA → 5 · Comparar.
 
@@ -35,7 +35,7 @@ Requisitos: **Node.js 20 o superior**. La IA es opcional y se ejecuta en local c
 
 ```bash
 npm install
-npm run seed        # opcional: carga el ejemplo de AutoSolución (lo mismo que el botón «Cargar datos demo»)
+npm run seed        # opcional: carga el ejemplo de AutoSolución con resultados simulados (lo mismo que el botón «Cargar datos demo»)
 npm run build       # compila la interfaz
 npm start           # http://localhost:3001  (API + interfaz)
 ```
