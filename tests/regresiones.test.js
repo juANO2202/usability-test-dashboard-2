@@ -3,13 +3,13 @@ import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
-import { nextCode } from '../server/db.js';
 import { generateBacklog, systemPrompt, ruleSummary, dataRationale } from '../server/ai.js';
 import { hasEmail, maskEmails } from '../shared/privacy.js';
 import { validateUrl } from '../server/analyzer.js';
 
 process.env.UTD_DB_FILE = path.join(os.tmpdir(), `utd-regresiones-${process.pid}.json`);
 const { createApp } = await import('../server/app.js');
+const { nextCode } = await import('../server/db.js'); // después de fijar UTD_DB_FILE: nunca tocar la base real
 const json = { 'content-type': 'application/json' };
 
 test('nextCode no repite códigos después de borrar y ordena T10 después de T2', () => {

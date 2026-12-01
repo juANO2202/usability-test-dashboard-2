@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
 import { analyzeHtml } from '../server/analyzer.js';
-import { mergeWcag } from '../server/screens.js';
 
 process.env.UTD_DB_FILE = path.join(os.tmpdir(), `utd-screens-${process.pid}.json`);
 const { createApp } = await import('../server/app.js');
+const { mergeWcag } = await import('../server/screens.js'); // dinámico: la base de pruebas debe fijarse antes de cargar db.js
 
 const PAGE = `<!doctype html><html lang="es"><head><title>Clientes</title><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><main><h1>Clientes</h1><button>Nuevo</button><img src="/x.png"></main></body></html>`;
 const PAGE2 = `<!doctype html><html><head><title>Citas</title></head><body><h2>Agenda</h2><button>Nueva cita</button><img src="/y.png"></body></html>`;
