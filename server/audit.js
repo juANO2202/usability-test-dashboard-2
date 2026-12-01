@@ -277,6 +277,7 @@ export async function generatePrototype(bundle, audit, { useAI = true, full = fa
   const view = screenView(bundle, audit, screen);
   bundle = view.bundle; audit = view.audit;
   const log = [];
+  if (!bundle.findings.some((f) => f.severity > 0)) log.push('Esta pantalla no tiene hallazgos que corregir: la propuesta es una versión base de lo detectado en ella, sin cambios por hallazgos.');
   const st = useAI ? await ollamaStatus() : { available: false, error: 'IA desactivada por el usuario' };
   const aiUp = useAI && st.available && st.modelInstalled;
   const generic = !!audit?.snapshot && audit.snapshot.pageType !== 'login';

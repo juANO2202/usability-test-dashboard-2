@@ -443,8 +443,7 @@ export function createApp() {
     const b = evaluationBundle(req.params.id);
     if (!b) return notFound(res, 'Evaluación');
     const screen = screenOf(req, res, b); if (screen === null) return;
-    const view = screenView(b, b.audit, screen);
-    if (!view.bundle.findings.some((f) => f.severity > 0)) return res.status(422).json({ error: 'Esta pantalla no tiene hallazgos con severidad mayor que 0: no hay nada que corregir en ella.' });
+    if (!b.findings.some((f) => f.severity > 0)) return res.status(422).json({ error: 'Registra al menos un hallazgo con severidad mayor que 0 antes de generar la interfaz.' });
     const p = await generatePrototype(b, b.audit, { useAI: req.body?.useAI !== false, full: req.body?.full === true, screen });
     const db = load();
     const old = protoOf(db, b.evaluation.id, screen);

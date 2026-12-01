@@ -85,6 +85,7 @@ export default function Audit({ d }) {
   const q = useAsync(() => get(`/evaluations/${id}/audit`), [id, sig]);
   const [screen, setScreen] = useState(''); // pantalla de la propuesta ('' = la primera)
   const [progress, setProgress] = useState('');
+  const [summary, setSummary] = useState(null);
   const pq = useAsync(() => get(`/evaluations/${id}/prototype${screen ? `?screen=${encodeURIComponent(screen)}` : ''}`), [id, screen]);
   const lst = useAsync(() => get(`/evaluations/${id}/prototypes`), [id]);
   const [busy, setBusy] = useState(false);
@@ -107,7 +108,8 @@ export default function Audit({ d }) {
       try { await post(`/evaluations/${id}/prototype/generate`, { useAI, full, screen: screens[i] }); ok++; } catch (e) { skipped.push(shortUrl(screens[i])); }
     }
     setProgress(''); await Promise.all([lst.reload(), pq.reload()]);
-    toast(`Propuestas generadas: ${ok} de ${screens.length}.${skipped.length ? ` Sin hallazgos que corregir: ${skipped.join(', ')}.` : ''}`);
+    setSummary({ ok, total: screens.length, skipped });
+    toast(`Propuestas generadas: ${ok} de ${screens.length}.`);
     setBusy(false);
   };
   const generate = async () => {
@@ -187,6 +189,11 @@ export default function Audit({ d }) {
             <Button icon="spark" disabled={busy} onClick={generateAll}>Generar las {screens.length} pantallas</Button>
             {progress && <span className="muted small" role="status">{progress}</span>}
           </div>
+        )}
+        {summary && (
+          <Notice tone={summary.ok === summary.total ? 'good' : 'warn'} role="status">
+            Se generaron <strong>{summary.ok} de {summary.total}</strong> propuestas. {summary.ok > 0 && 'Elige la pantalla en el selector (las que tienen ✓ ya tienen propuesta) para verla.'}{summary.skipped.length > 0 && ` No se pudieron generar: ${summary.skipped.join(', ')}.`}
+          </Notice>
         )}
         <div className="row">
           <Button variant="primary" icon="spark" loading={busy} onClick={generate}>{proto ? 'Regenerar interfaz' : 'Generar interfaz'}</Button>
