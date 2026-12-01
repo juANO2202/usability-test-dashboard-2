@@ -188,7 +188,7 @@ test('exportar sin backlog devuelve un error claro', async () => {
 });
 
 test('datos demo: se siembran marcados y se pueden quitar sin tocar los reales', async () => {
-  const s = await call('POST', '/api/demo/seed');
+  const s = await call('POST', '/api/demo/seed', { set: 'dashboard' });
   assert.equal(s.json.created, true);
   const list = (await call('GET', '/api/evaluations')).json;
   assert.equal(list.filter((e) => e.isDemo).length, 2);
@@ -210,4 +210,19 @@ test('rutas inexistentes y JSON roto responden con errores claros', async () => 
   assert.equal((await call('GET', '/api/evaluations/zzz')).status, 404);
   const r = await fetch(`${base}/api/evaluations`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{roto' });
   assert.equal(r.status, 400);
+});
+
+test('Cargar datos demo: precarga el ejemplo de AutoSolución (sin resultados inventados) y se quita sin duplicarse', async () => {
+  const a = await call('POST', '/api/demo/seed');
+  assert.equal(a.status, 201);
+  assert.equal(a.json.created, true);
+  const again = await call('POST', '/api/demo/seed');
+  assert.equal(again.json.created, false, 'no se duplica ni pisa lo registrado');
+  const ev = (await call('GET', '/api/evaluations')).json.find((e) => e.preloaded);
+  assert.ok(/AutoSoluci/.test(ev.name));
+  assert.equal(ev.isDemo, false, 'no se marca como datos ficticios');
+  assert.deepEqual([ev.counts.tasks, ev.counts.participants, ev.counts.findings], [4, 5, 5]);
+  assert.equal(ev.successRate, null, 'sin resultados inventados');
+  assert.equal((await call('DELETE', '/api/demo')).json.removed, 1);
+  assert.ok(!(await call('GET', '/api/evaluations')).json.some((e) => e.preloaded));
 });

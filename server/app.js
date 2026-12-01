@@ -11,7 +11,7 @@ import { buildMatrices, generatePrototype, validateAudit } from './audit.js';
 import { analyzeHtml, fetchPage, validateUrl, AnalyzeError } from './analyzer.js';
 import { createEvaluation, addScreen } from './screens.js';
 import { renderPage, openSession, sessionStatus, closeSession, captureSession } from './browser.js';
-import { seedDemo, removeDemo } from './seed-data.js';
+import { seedDemo, seedDashboardDemo, removeDemo } from './seed-data.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -449,7 +449,7 @@ export function createApp() {
   });
 
   // ---------- Datos de demostración ----------
-  app.post('/api/demo/seed', (req, res) => { res.status(201).json(seedDemo()); });
+  app.post('/api/demo/seed', (req, res) => { res.status(201).json(req.body?.set === 'dashboard' ? seedDashboardDemo() : seedDemo()); });
   app.delete('/api/demo', (req, res) => { res.json(removeDemo()); });
 
   // ---------- Archivos estáticos (build de producción) ----------

@@ -31,7 +31,7 @@ export default function Dashboard() {
 
   const seed = async () => {
     setSeeding(true);
-    try { await post('/demo/seed'); toast('Datos de demostración cargados. Recuerda: son ficticios.'); await list.reload(); } catch (e) { toast(e.message, 'error'); } finally { setSeeding(false); }
+    try { await post('/demo/seed'); toast('Ejemplo de AutoSolución cargado.'); await list.reload(); } catch (e) { toast(e.message, 'error'); } finally { setSeeding(false); }
   };
 
   if (list.loading) return <Loading label="Cargando evaluaciones" />;
@@ -41,8 +41,8 @@ export default function Dashboard() {
     return (
       <>
         <div className="page-head"><div><h1>Resultados</h1></div></div>
-        <Empty title="Aún no hay evaluaciones" action={<div className="actions" style={{ justifyContent: 'center' }}><Link className="btn primary" to="/evaluaciones?nueva=1">Crear mi primera evaluación</Link><Button loading={seeding} onClick={seed}>Cargar datos de demostración</Button></div>}>
-          Crea una evaluación de usabilidad con sus tareas y participantes para ver métricas aquí, o carga datos ficticios de demostración para recorrer el flujo completo.
+        <Empty title="Aún no hay evaluaciones" action={<div className="actions" style={{ justifyContent: 'center' }}><Link className="btn primary" to="/evaluaciones?nueva=1">Crear mi primera evaluación</Link><Button loading={seeding} onClick={seed}>Cargar datos demo</Button></div>}>
+          Crea una evaluación de usabilidad con sus tareas y participantes para ver métricas aquí, o carga los datos demo: la evaluación de AutoSolución ya preparada con tareas, participantes y hallazgos.
         </Empty>
       </>
     );

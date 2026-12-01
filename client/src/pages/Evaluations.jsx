@@ -10,12 +10,12 @@ export default function Evaluations() {
   const toast = useToast();
   const [confirm, setConfirm] = useState(null);
 
-  const hasDemo = list.data?.some((e) => e.isDemo);
-  const seed = async () => { try { await post('/demo/seed'); toast('Datos de demostración cargados.'); list.reload(); } catch (e) { toast(e.message, 'error'); } };
+  const hasDemo = list.data?.some((e) => e.isDemo || e.preloaded);
+  const seed = async () => { try { await post('/demo/seed'); toast('Ejemplo de AutoSolución cargado.'); list.reload(); } catch (e) { toast(e.message, 'error'); } };
   const remove = async () => {
     try {
       if (confirm.demo) await del('/demo'); else await del(`/evaluations/${confirm.id}`);
-      toast(confirm.demo ? 'Datos de demostración eliminados.' : 'Evaluación eliminada.');
+      toast(confirm.demo ? 'Datos de ejemplo eliminados.' : 'Evaluación eliminada.');
       setConfirm(null); list.reload();
     } catch (e) { toast(e.message, 'error'); setConfirm(null); }
   };
@@ -48,15 +48,15 @@ export default function Evaluations() {
               </dl>
               <div className="row spread" style={{ marginTop: 16 }}>
                 <StatusBadge status={e.status} />
-                <span className="actions"><Link className="btn sm" to={`/resultados?e=${e.id}`}>Resultados</Link><Link className="btn sm" to={`/evaluaciones/${e.id}`}>Abrir</Link>{!e.isDemo && <Button size="sm" variant="danger" onClick={() => setConfirm({ id: e.id, name: e.name })} aria-label={`Eliminar ${e.name}`} icon="trash" />}</span>
+                <span className="actions"><Link className="btn sm" to={`/resultados?e=${e.id}`}>Resultados</Link><Link className="btn sm" to={`/evaluaciones/${e.id}`}>Abrir</Link>{!e.isDemo && !e.preloaded && <Button size="sm" variant="danger" onClick={() => setConfirm({ id: e.id, name: e.name })} aria-label={`Eliminar ${e.name}`} icon="trash" />}</span>
               </div>
             </article>
           ))}
         </div>
       )}
 
-      <ConfirmDialog open={!!confirm} danger title={confirm?.demo ? 'Quitar datos de demostración' : 'Eliminar evaluación'} confirmLabel="Eliminar" onCancel={() => setConfirm(null)} onConfirm={remove}>
-        {confirm?.demo ? 'Se eliminarán solo las evaluaciones DEMO. Tus datos reales no se tocan.' : `Se eliminará "${confirm?.name}" con todas sus tareas, participantes, resultados y hallazgos. No se puede deshacer.`}
+      <ConfirmDialog open={!!confirm} danger title={confirm?.demo ? 'Quitar datos demo' : 'Eliminar evaluación'} confirmLabel="Eliminar" onCancel={() => setConfirm(null)} onConfirm={remove}>
+        {confirm?.demo ? 'Se eliminará el ejemplo precargado de AutoSolución (con los resultados que hayas registrado en él) y las evaluaciones DEMO. Tus demás evaluaciones no se tocan.' : `Se eliminará "${confirm?.name}" con todas sus tareas, participantes, resultados y hallazgos. No se puede deshacer.`}
       </ConfirmDialog>
     </>
   );

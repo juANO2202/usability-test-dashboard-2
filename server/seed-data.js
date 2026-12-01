@@ -3,6 +3,7 @@
 // Sirven para que el docente pueda recorrer el flujo completo sin depender de pruebas reales.
 // Los resultados reales del equipo se registran desde la interfaz y reemplazan a estos.
 import { load, save, uid, now } from './db.js';
+import { seedAutosolucion } from './seed-autosolucion.js';
 import { susScore } from '../shared/metrics.js';
 
 function rng(seed) {
@@ -75,7 +76,7 @@ function build(db, { name, params, seed, susQ, objective, version }) {
   return { ev, tasks, parts, fails, r };
 }
 
-export function seedDemo() {
+export function seedDashboardDemo() {
   const db = load();
   if (db.evaluations.some((e) => e.isDemo)) return { created: false, message: 'Los datos de demostración ya existen.' };
   const v1 = build(db, { name: 'Usability Test Dashboard – evaluación inicial (DEMO)', params: V1, seed: 20260526, susQ: 0.52, objective: 'Medir la usabilidad de la versión inicial del aplicativo e identificar problemas prioritarios.', version: 'inicial' });
@@ -96,9 +97,13 @@ export function seedDemo() {
   return { created: true, evaluations: [v1.ev.id, v2.ev.id] };
 }
 
+/** Lo que carga «Cargar datos demo»: el ejemplo precargado de AutoSolución. (El conjunto ficticio del propio dashboard sigue en seedDashboardDemo.) */
+export const seedDemo = () => seedAutosolucion();
+
+/** Quita los datos de ejemplo: evaluaciones DEMO ficticias y el ejemplo precargado de AutoSolución. */
 export function removeDemo() {
   const db = load();
-  const ids = new Set(db.evaluations.filter((e) => e.isDemo).map((e) => e.id));
+  const ids = new Set(db.evaluations.filter((e) => e.isDemo || e.preloaded).map((e) => e.id));
   db.evaluations = db.evaluations.filter((e) => !ids.has(e.id));
   for (const k of ['tasks', 'participants', 'results', 'sus', 'findings', 'backlogs', 'audits', 'prototypes']) db[k] = db[k].filter((x) => !ids.has(x.evaluationId));
   save();
