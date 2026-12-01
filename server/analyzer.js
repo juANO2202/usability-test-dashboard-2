@@ -231,12 +231,22 @@ export function analyzeHtml(source, { url = null, measures = null } = {}) {
   const findings = Object.entries(found).map(([key, f]) => ({ key, heuristic: RULES[key].h, severity: RULES[key].sev, title: findingTitle(key), description: f.description, evidence: f.evidence, taskCode: ACTIONS[key][0], effort: ACTIONS[key][1], proposal: ACTIONS[key][2] }))
     .sort((a, b) => b.severity - a.severity);
 
+  // El menú lateral/superior (nav, aside) se separa del contenido: así la propuesta no mezcla el menú con la pantalla.
+  const navRanges = p.opens.filter((e) => e.tag === 'nav' || e.tag === 'aside' || e.attrs.role === 'navigation').map((e) => p.inner(e)).filter((i) => i.start != null);
+  const inNav = (el) => navRanges.some((i) => el.start >= i.start && el.end <= i.end);
+  const labelOf = (x) => x.text || x.alt || x.el.attrs['aria-label'] || '';
+  const tables = p.all('table').slice(0, 3).map((t) => {
+    const i = p.inner(t);
+    return { headers: p.all('th').filter((h) => h.start >= i.start && h.end <= i.end).map((h) => p.inner(h).text).filter(Boolean).slice(0, 8) };
+  }).filter((t) => t.headers.length);
   const snapshot = {
     url, pageType, title,
     headings: headings.slice(0, 8).map((h) => h.text).filter(Boolean),
     fields: fields.slice(0, 12).map((e) => ({ type: (e.attrs.type || e.tag).toLowerCase(), name: e.attrs.name || '', label: (e.attrs['aria-label'] || e.attrs.placeholder || e.attrs.name || '').slice(0, 60) })),
-    buttons: buttons.map((b) => b.text || b.alt || b.el.attrs['aria-label'] || '').filter(Boolean).slice(0, 8),
-    links: links.map((l) => l.text).filter(Boolean).slice(0, 10),
+    buttons: buttons.filter((b) => !inNav(b.el)).map(labelOf).filter(Boolean).slice(0, 8),
+    links: links.filter((l) => !inNav(l.el)).map((l) => l.text).filter(Boolean).slice(0, 10),
+    menu: links.filter((l) => inNav(l.el) && l.el.attrs.href !== undefined).map((l) => l.text).filter(Boolean).slice(0, 12),
+    tables,
   };
   const warnings = [];
   if (spa && !measures) warnings.push('La página parece construirse con JavaScript: el HTML descargado casi no tiene contenido. Activa «Renderizar con navegador» (en tu equipo) o pega su HTML renderizado con «Pegar HTML».');

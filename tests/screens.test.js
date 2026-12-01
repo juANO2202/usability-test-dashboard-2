@@ -108,3 +108,23 @@ test('API: una propuesta distinta por cada pantalla de la evaluación, sin mezcl
     await fetch(`${base}/evaluations/${id}`, { method: 'DELETE' });
   } finally { server.close(); }
 });
+
+const DASH = `<!doctype html><html lang="es"><head><title>Panel</title></head><body>
+<aside><nav><button type="button">Tablero</button><a href="/inicio">Inicio</a><a href="/clientes">Clientes</a></nav></aside>
+<main><h1>Inicio</h1><h2>Clientes registrados</h2><button>Registrar cliente</button>
+<table><thead><tr><th>Cédula</th><th>Cliente</th><th>Celular</th></tr></thead><tbody><tr><td>[dato]</td><td>[dato]</td><td>[dato]</td></tr></tbody></table></main></body></html>`;
+
+test('captura: el menú se separa del contenido y la propuesta reproduce encabezados, botones y columnas', async () => {
+  const { genericInterface } = await import('../server/audit.js');
+  const a = analyzeHtml(DASH);
+  assert.deepEqual(a.snapshot.menu, ['Inicio', 'Clientes']);
+  assert.ok(!a.snapshot.buttons.includes('Tablero'), 'el botón del menú no cuenta como botón de la pantalla');
+  assert.deepEqual(a.snapshot.buttons, ['Registrar cliente']);
+  assert.deepEqual(a.snapshot.tables, [{ headers: ['Cédula', 'Cliente', 'Celular'] }]);
+  const { html } = genericInterface({ evaluation: { name: 'x' }, findings: [] }, a.snapshot);
+  assert.match(html, /<th scope="col">Cédula<\/th>/);
+  assert.match(html, /<h2>Clientes registrados<\/h2>/);
+  assert.match(html, /<button type="button">Registrar cliente<\/button>/);
+  assert.ok(!/Tablero/.test(html), 'el menú no se mezcla con los botones');
+  assert.match(html, /aria-label="Menú principal"/);
+});

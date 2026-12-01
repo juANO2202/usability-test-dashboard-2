@@ -164,7 +164,7 @@ h1{margin:0 0 16px;font-size:1.5rem;color:#175a91}label{display:block;font-weigh
 input,select,textarea{width:100%;min-height:46px;padding:10px 12px;border:1px solid #8a99a6;border-radius:8px;font:inherit}
 .ayuda{margin:4px 0 0;color:#4a5a66;font-size:.9rem}
 button{margin-top:22px;min-height:48px;padding:0 24px;border:0;border-radius:8px;background:#175a91;color:#fff;font:inherit;font-weight:600;cursor:pointer}
-:focus-visible{outline:3px solid #f5a300;outline-offset:2px}a{color:#175a91}nav ul{padding-left:20px}`;
+:focus-visible{outline:3px solid #f5a300;outline-offset:2px}a{color:#175a91}nav ul{padding-left:20px}table{width:100%;border-collapse:collapse;margin-top:16px}th,td{padding:10px 12px;border-bottom:1px solid #dde3e8;text-align:left}th{background:#eef2f4;font-size:.9rem}.vacio{color:#4a5a66;text-align:center}.acciones{display:flex;flex-wrap:wrap;gap:10px}.acciones button{margin-top:16px}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}`;
 
 const AUTOC = { email: 'email', password: 'current-password', tel: 'tel', name: 'name', username: 'username' };
 /** Página genérica rediseñada a partir de la captura (snapshot) de la original; aplica solo lo que los hallazgos piden. */
@@ -194,8 +194,14 @@ export function genericInterface(bundle, snap, copy = {}) {
     const tag = f.type === 'textarea' ? `<textarea id="c${i}" rows="4"${ac ? ` autocomplete="${ac}"` : ''} aria-describedby="a${i}"></textarea>` : f.type === 'select' ? `<select id="c${i}" aria-describedby="a${i}"><option value="">Selecciona…</option></select>` : `<input id="c${i}" type="${type}"${ac ? ` autocomplete="${ac}"` : ''} aria-describedby="a${i}">`;
     return `<label for="c${i}">${label}</label>${tag}<p class="ayuda" id="a${i}">${type === 'email' ? 'Ejemplo: nombre@dominio.com' : type === 'tel' ? 'Solo números, con código de área' : esc(G.ayudaCampo)}</p>`;
   }).join('\n');
-  const btn = esc((snap.buttons || [])[0] || 'Enviar');
-  const nav = (snap.links || []).length ? `<nav aria-label="Enlaces de la página"><ul>${snap.links.map((l) => `<li><a href="#">${esc(l)}</a></li>`).join('')}</ul></nav>` : '';
+  const btns = (snap.buttons || []).map(esc);
+  const btn = btns[0] || 'Enviar';
+  const extra = btns.slice(1, 4).map((x) => `<button type="button">${x}</button>`).join('');
+  const sections = (snap.headings || []).slice(1, 4).map((h) => `<h2>${esc(h)}</h2>`).join('\n');
+  const tables = (snap.tables || []).map((t, i) => `<table><caption class="sr-only">Tabla ${i + 1}</caption><thead><tr>${t.headers.map((h) => `<th scope="col">${esc(h)}</th>`).join('')}</tr></thead><tbody><tr><td class="vacio" colspan="${t.headers.length}">Los datos de esta tabla aparecen aquí.</td></tr></tbody></table>`).join('\n');
+  const menuItems = snap.menu?.length ? snap.menu : snap.links || [];
+  const nav = menuItems.length ? `<nav aria-label="${snap.menu?.length ? 'Menú principal' : 'Enlaces de la página'}"><ul>${menuItems.map((l) => `<li><a href="#">${esc(l)}</a></li>`).join('')}</ul></nav>` : '';
+  const contentLinks = snap.menu?.length && (snap.links || []).length ? `<p>${snap.links.map((l) => `<a href="#">${esc(l)}</a>`).join(' · ')}</p>` : '';
   const html = `<!doctype html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${title}</title>
@@ -205,7 +211,11 @@ ${BASE_CSS}
 <body><a class="skip" href="#main">Saltar al contenido</a>
 <main id="main"><h1>${h1}</h1>
 ${G.intro ? `<p>${esc(G.intro)}</p>` : ''}
-${fields ? `<form novalidate>\n${fields}\n<button type="submit">${btn}</button>\n<p role="status" aria-live="polite" class="ayuda"></p>\n</form>` : '<p>Contenido principal de la pantalla.</p>'}
+${fields ? `<form novalidate>\n${fields}\n<div class="acciones"><button type="submit">${btn}</button>${extra}</div>\n<p role="status" aria-live="polite" class="ayuda"></p>\n</form>` : (btns.length ? `<div class="acciones">${[btn, ...btns.slice(1, 4)].map((x) => `<button type="button">${x}</button>`).join('')}</div>` : '')}
+${sections}
+${tables}
+${!fields && !tables && !sections && !btns.length ? '<p>Contenido principal de la pantalla.</p>' : ''}
+${contentLinks}
 ${nav}</main></body></html>`;
   return { html, changes };
 }
@@ -243,7 +253,7 @@ const SYSTEM_COPY = `Eres redactor UX en español. Recibes los hallazgos de una 
 Reglas: frases cortas y claras (máximo 110 caracteres), sin HTML, sin enlaces, sin correos ni teléfonos, sin cifras, sin inventar datos de contacto ni funciones.
 Formato: {"lead":"subtítulo breve de la pantalla","ayuda":"frase que explica cómo obtener una cuenta y termina en 'o escribe a'","errCorreoVacio":"...","errCorreoFormato":"...","errClave":"...","verificando":"mensaje de estado al enviar"}`;
 const SYSTEM_COPY_GENERIC = `Eres redactor UX en español. Recibes la descripción de una pantalla de un sistema y los hallazgos que se le encontraron, y devuelves SOLO un JSON con dos textos para la pantalla corregida.
-Reglas: frases cortas y claras (máximo 110 caracteres), sin HTML, sin enlaces, sin correos ni teléfonos, sin cifras, sin inventar funciones ni datos.
+Reglas: frases cortas y claras (máximo 110 caracteres), sin HTML, sin enlaces, sin correos ni teléfonos, sin cifras, sin inventar funciones ni datos. El texto es para el usuario final: describe para qué sirve la pantalla y NO menciones los hallazgos ni términos técnicos (idioma, viewport, accesibilidad, WCAG).
 Formato: {"intro":"una frase que explica para qué sirve la pantalla","ayudaCampo":"una frase de ayuda común para los campos, por ejemplo cómo escribir el dato completo"}`;
 
 /** Acepta solo textos cortos, sin etiquetas ni URLs; lo demás se descarta y queda el texto por defecto. */
