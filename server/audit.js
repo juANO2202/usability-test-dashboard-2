@@ -168,6 +168,43 @@ button{margin-top:22px;min-height:48px;padding:0 24px;border:0;border-radius:8px
 
 const AUTOC = { email: 'email', password: 'current-password', tel: 'tel', name: 'name', username: 'username' };
 /** Página genérica rediseñada a partir de la captura (snapshot) de la original; aplica solo lo que los hallazgos piden. */
+// Diseño de las propuestas de pantallas internas: barra lateral, tarjetas, tabla y formulario, con buen contraste y foco visible.
+export const GENERIC_CSS = `:root{--azul:#175a91;--oscuro:#0f3a5f;--texto:#14212b;--suave:#4a5a66;--borde:#d5dde3;--fondo:#f1f5f8}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.55 system-ui,"Segoe UI",sans-serif;color:var(--texto);background:var(--fondo)}
+.skip{position:absolute;left:-999px;top:8px;background:#fff;padding:8px 12px;border-radius:6px}.skip:focus{left:8px;z-index:9}
+.app{display:grid;grid-template-columns:250px 1fr;min-height:100vh}
+.side{background:var(--oscuro);color:#fff;padding:24px 14px;position:sticky;top:0;align-self:start;height:100vh;overflow:auto}
+.marca{font-weight:700;font-size:1.1rem;padding:0 10px 18px;border-bottom:1px solid rgba(255,255,255,.2);margin-bottom:14px}
+.menu ul{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.menu a{display:block;padding:10px 12px;border-radius:10px;color:#e8f1f8;text-decoration:none;font-weight:500}
+.menu a:hover{background:rgba(255,255,255,.14)}
+.menu a[aria-current=page]{background:#fff;color:var(--oscuro);font-weight:700}
+.contenido{padding:28px clamp(16px,4vw,40px);min-width:0}
+.top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:22px}
+h1{margin:0;font-size:1.75rem;color:var(--oscuro)}.lead{margin:6px 0 0;color:var(--suave);max-width:60ch}
+.card{background:#fff;border:1px solid var(--borde);border-radius:14px;padding:22px;box-shadow:0 4px 18px rgba(15,58,95,.07);margin-bottom:20px}
+h2{margin:0 0 14px;font-size:1.15rem;color:var(--oscuro)}
+.campos{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}
+label{display:block;font-weight:600;margin-bottom:6px}
+input,select,textarea{width:100%;min-height:46px;padding:10px 12px;border:1px solid #8a99a6;border-radius:10px;font:inherit;background:#fff}
+.ayuda{margin:6px 0 0;color:var(--suave);font-size:.88rem}
+.acciones{display:flex;flex-wrap:wrap;gap:10px}
+button{min-height:46px;padding:0 22px;border-radius:10px;font:inherit;font-weight:600;cursor:pointer;border:2px solid var(--azul)}
+.primario,button[type=submit]{background:var(--azul);color:#fff}
+.secundario{background:#fff;color:var(--azul)}
+button:hover{filter:brightness(1.08)}
+.tabla{overflow-x:auto}table{width:100%;border-collapse:collapse}
+th{background:#e9f0f6;color:var(--oscuro);text-align:left;font-size:.88rem;padding:12px}
+td{padding:14px 12px;border-bottom:1px solid var(--borde)}
+tbody tr:nth-child(even){background:#f8fafc}
+.sk{display:block;height:12px;border-radius:6px;background:linear-gradient(90deg,#e3eaf0,#f2f6f9,#e3eaf0)}
+.nota{margin:10px 0 0;color:var(--suave);font-size:.88rem}
+a{color:var(--azul)}
+:focus-visible{outline:3px solid #f5a300;outline-offset:2px}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+@media (max-width:860px){.app{grid-template-columns:1fr}.side{position:static;height:auto;padding:14px}.menu ul{grid-auto-flow:column;grid-auto-columns:max-content;overflow-x:auto}}`;
+
 export const DEFAULT_GENERIC_COPY = { intro: '', ayudaCampo: 'Escribe el dato completo.' };
 export function genericInterface(bundle, snap, copy = {}) {
   const G = { ...DEFAULT_GENERIC_COPY, ...copy };
@@ -192,31 +229,45 @@ export function genericInterface(bundle, snap, copy = {}) {
     const type = ['email', 'password', 'tel', 'number', 'date', 'url'].includes(f.type) ? f.type : 'text';
     const ac = AUTOC[type] || AUTOC[f.name] || '';
     const tag = f.type === 'textarea' ? `<textarea id="c${i}" rows="4"${ac ? ` autocomplete="${ac}"` : ''} aria-describedby="a${i}"></textarea>` : f.type === 'select' ? `<select id="c${i}" aria-describedby="a${i}"><option value="">Selecciona…</option></select>` : `<input id="c${i}" type="${type}"${ac ? ` autocomplete="${ac}"` : ''} aria-describedby="a${i}">`;
-    return `<label for="c${i}">${label}</label>${tag}<p class="ayuda" id="a${i}">${type === 'email' ? 'Ejemplo: nombre@dominio.com' : type === 'tel' ? 'Solo números, con código de área' : esc(G.ayudaCampo)}</p>`;
+    return `<div class="campo"><label for="c${i}">${label}</label>${tag}<p class="ayuda" id="a${i}">${type === 'email' ? 'Ejemplo: nombre@dominio.com' : type === 'tel' ? 'Solo números, con código de área' : esc(G.ayudaCampo)}</p></div>`;
   }).join('\n');
   const btns = (snap.buttons || []).map(esc);
   const btn = btns[0] || 'Enviar';
-  const extra = btns.slice(1, 4).map((x) => `<button type="button">${x}</button>`).join('');
-  const sections = (snap.headings || []).slice(1, 4).map((h) => `<h2>${esc(h)}</h2>`).join('\n');
-  const tables = (snap.tables || []).map((t, i) => `<table><caption class="sr-only">Tabla ${i + 1}</caption><thead><tr>${t.headers.map((h) => `<th scope="col">${esc(h)}</th>`).join('')}</tr></thead><tbody><tr><td class="vacio" colspan="${t.headers.length}">Los datos de esta tabla aparecen aquí.</td></tr></tbody></table>`).join('\n');
   const menuItems = snap.menu?.length ? snap.menu : snap.links || [];
-  const nav = menuItems.length ? `<nav aria-label="${snap.menu?.length ? 'Menú principal' : 'Enlaces de la página'}"><ul>${menuItems.map((l) => `<li><a href="#">${esc(l)}</a></li>`).join('')}</ul></nav>` : '';
-  const contentLinks = snap.menu?.length && (snap.links || []).length ? `<p>${snap.links.map((l) => `<a href="#">${esc(l)}</a>`).join(' · ')}</p>` : '';
+  const norm = (x) => String(x).trim().toLowerCase();
+  const activeIdx = menuItems.findIndex((l) => norm(l) === norm(snap.headings?.[0] || ''));
+  const brand = esc(snap.title || bundle.evaluation.name);
+  const nav = menuItems.length ? `<nav class="menu" aria-label="${snap.menu?.length ? 'Menú principal' : 'Enlaces de la página'}"><ul>${menuItems.map((l, i) => `<li><a href="#"${i === activeIdx ? ' aria-current="page"' : ''}>${esc(l)}</a></li>`).join('')}</ul></nav>` : '';
+  const headBtns = !fields && btns.length ? `<div class="acciones">${btns.slice(0, 4).map((x, i) => `<button type="button" class="${i === 0 ? 'primario' : 'secundario'}">${x}</button>`).join('')}</div>` : '';
+  const extra = btns.slice(1, 4).map((x) => `<button type="button" class="secundario">${x}</button>`).join('');
+  const formCard = fields ? `<section class="card" aria-label="Formulario"><form novalidate>\n<div class="campos">\n${fields}\n</div>\n<div class="acciones" style="margin-top:18px"><button type="submit">${btn}</button>${extra}</div>\n<p role="status" aria-live="polite" class="ayuda"></p>\n</form></section>` : '';
+  // Cada tabla con el título de sección que le corresponde; los títulos sobrantes quedan como tarjetas con líneas de relleno.
+  const heads = (snap.headings || []).slice(1, 5);
+  const skel = (n) => Array.from({ length: n }, () => '<span class="sk" style="margin:12px 0"></span>').join('');
+  const tableCards = (snap.tables || []).map((t, i) => `<section class="card">${heads[i] ? `<h2>${esc(heads[i])}</h2>` : ''}<div class="tabla"><table><caption class="sr-only">Tabla ${i + 1}</caption><thead><tr>${t.headers.map((h) => `<th scope="col">${esc(h)}</th>`).join('')}</tr></thead><tbody>${[0, 1, 2].map(() => `<tr aria-hidden="true">${t.headers.map(() => '<td><span class="sk"></span></td>').join('')}</tr>`).join('')}</tbody></table></div><p class="nota">Los datos de esta tabla aparecen aquí.</p></section>`).join('\n');
+  const restCards = heads.slice((snap.tables || []).length).map((h) => `<section class="card"><h2>${esc(h)}</h2><div aria-hidden="true">${skel(3)}</div></section>`).join('\n');
+  const contentLinks = snap.menu?.length && (snap.links || []).length ? `<section class="card"><p class="nota" style="margin:0">${snap.links.map((l) => `<a href="#">${esc(l)}</a>`).join(' · ')}</p></section>` : '';
+  const empty = !fields && !(snap.tables || []).length && !heads.length && !btns.length ? '<section class="card"><p>Contenido principal de la pantalla.</p></section>' : '';
   const html = `<!doctype html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${title}</title>
 <style>
-${BASE_CSS}
+${GENERIC_CSS}
 </style></head>
 <body><a class="skip" href="#main">Saltar al contenido</a>
-<main id="main"><h1>${h1}</h1>
-${G.intro ? `<p>${esc(G.intro)}</p>` : ''}
-${fields ? `<form novalidate>\n${fields}\n<div class="acciones"><button type="submit">${btn}</button>${extra}</div>\n<p role="status" aria-live="polite" class="ayuda"></p>\n</form>` : (btns.length ? `<div class="acciones">${[btn, ...btns.slice(1, 4)].map((x) => `<button type="button">${x}</button>`).join('')}</div>` : '')}
-${sections}
-${tables}
-${!fields && !tables && !sections && !btns.length ? '<p>Contenido principal de la pantalla.</p>' : ''}
+<div class="app">
+<aside class="side"><div class="marca">${brand}</div>${nav}</aside>
+<div class="contenido">
+<header class="top"><div><h1>${h1}</h1>${G.intro ? `<p class="lead">${esc(G.intro)}</p>` : ''}</div>${headBtns}</header>
+<main id="main">
+${formCard}
+${tableCards}
+${restCards}
 ${contentLinks}
-${nav}</main></body></html>`;
+${empty}
+</main>
+</div>
+</div></body></html>`;
   return { html, changes };
 }
 

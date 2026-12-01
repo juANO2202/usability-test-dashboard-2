@@ -124,7 +124,9 @@ test('captura: el menú se separa del contenido y la propuesta reproduce encabez
   const { html } = genericInterface({ evaluation: { name: 'x' }, findings: [] }, a.snapshot);
   assert.match(html, /<th scope="col">Cédula<\/th>/);
   assert.match(html, /<h2>Clientes registrados<\/h2>/);
-  assert.match(html, /<button type="button">Registrar cliente<\/button>/);
+  assert.match(html, /<button type="button"[^>]*>Registrar cliente<\/button>/);
+  assert.match(html, /class="side"/, 'barra lateral');
+  assert.ok(!html.includes('${'), 'sin interpolaciones sin resolver');
   assert.ok(!/Tablero/.test(html), 'el menú no se mezcla con los botones');
   assert.match(html, /aria-label="Menú principal"/);
 });
