@@ -16,10 +16,11 @@ export function load() {
     cache = { ...EMPTY(), ...JSON.parse(fs.readFileSync(DB_FILE, 'utf8')) };
   } catch (e) {
     if (e.code !== 'ENOENT') {
-      // Archivo dañado: se conserva una copia antes de empezar vacío, para no perder datos al guardar encima.
-      const backup = `${DB_FILE}.dañado-${Date.now()}`;
-      try { fs.copyFileSync(DB_FILE, backup); } catch { /* sin copia posible */ }
-      console.error(`[db] No se pudo leer la base (${e.message}). Copia en ${backup}; se inicia vacía.`);
+      // Archivo ilegible: se conserva una copia antes de iniciar vacío, para que el próximo
+      // guardado no destruya los datos originales.
+      const backup = `${DB_FILE}.corrupt-${Date.now()}`;
+      try { fs.copyFileSync(DB_FILE, backup); console.error(`[db] No se pudo leer la base (${e.message}). Copia conservada en ${backup}; se inicia vacía.`); }
+      catch { console.error('[db] No se pudo leer la base ni respaldarla, se inicia vacía:', e.message); }
     }
     cache = EMPTY();
   }
