@@ -24,6 +24,9 @@ export function createApp() {
     next();
   });
 
+  // Registro de operaciones que cambian datos (útil para saber quién creó o borró algo): método, ruta y origen.
+  if (process.env.NODE_ENV !== 'test' && !process.env.UTD_DB_FILE?.includes('utd-')) app.use('/api', (req, res, next) => { if (req.method !== 'GET') console.log(`[api] ${new Date().toISOString()} ${req.method} ${req.originalUrl} desde ${req.socket.remoteAddress} (${req.headers['user-agent']?.slice(0, 40) || '-'})`); next(); });
+
   const bad = (res, fields, msg = 'Revisa los campos marcados.') => res.status(400).json({ error: msg, fields });
   const notFound = (res, what = 'Recurso') => res.status(404).json({ error: `${what} no encontrado.` });
   const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
