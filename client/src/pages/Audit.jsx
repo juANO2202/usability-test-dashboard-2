@@ -85,6 +85,7 @@ export default function Audit({ d }) {
   const pq = useAsync(() => get(`/evaluations/${id}/prototype`), [id]);
   const [busy, setBusy] = useState(false);
   const [useAI, setUseAI] = useState(true);
+  const [full, setFull] = useState(false);
   const [editing, setEditing] = useState(false);
 
   if (q.loading) return <Loading />;
@@ -94,7 +95,7 @@ export default function Audit({ d }) {
 
   const generate = async () => {
     setBusy(true);
-    try { const p = await post(`/evaluations/${id}/prototype/generate`, { useAI }); pq.setData(p); toast(p.source === 'ia' ? 'Interfaz generada con IA.' : 'Interfaz generada con plantilla basada en los hallazgos.'); }
+    try { const p = await post(`/evaluations/${id}/prototype/generate`, { useAI, full }); pq.setData(p); toast(p.source === 'ia' ? (p.mode === 'textos' ? 'Interfaz generada: estructura por hallazgos y textos redactados por la IA.' : 'Interfaz generada con IA.') : 'Interfaz generada con plantilla basada en los hallazgos.'); }
     catch (e) { toast(e instanceof ApiError ? e.message : 'No se pudo generar la interfaz.', 'error'); }
     finally { setBusy(false); }
   };
@@ -162,12 +163,13 @@ export default function Audit({ d }) {
         <div className="row">
           <Button variant="primary" icon="spark" loading={busy} onClick={generate}>{proto ? 'Regenerar interfaz' : 'Generar interfaz'}</Button>
           <label className="row small" style={{ gap: 6 }}><input type="checkbox" checked={useAI} onChange={(e) => setUseAI(e.target.checked)} /> Usar IA local (Ollama); si no está disponible se usa plantilla</label>
-          {busy && <span className="muted small" role="status">La IA local puede tardar unos minutos…</span>}
+          <label className="row small" style={{ gap: 6 }} title="La IA escribe toda la página: varios minutos en un equipo sin GPU y el resultado suele ser peor que la plantilla."><input type="checkbox" checked={full && useAI} disabled={!useAI} onChange={(e) => setFull(e.target.checked)} /> Rediseño completo con IA (lento)</label>
+          {busy && <span className="muted small" role="status">{full && useAI ? 'La IA escribe toda la página: puede tardar varios minutos…' : 'Generando (unos segundos)…'}</span>}
           {proto && <Button icon="download" onClick={() => download(`/evaluations/${id}/prototype.html`, 'propuesta-interfaz.html').catch((e) => toast(e.message, 'error'))}>Descargar HTML</Button>}
         </div>
         {!proto ? <Empty title="Aún no hay propuesta">Pulsa «Generar interfaz» para crear la pantalla rediseñada.</Empty> : (
           <div className="stack" style={{ marginTop: 16 }}>
-            <p><span className={`badge ${proto.source === 'ia' ? 'good' : 'warn'}`}>{proto.source === 'ia' ? `IA · ${proto.model}` : 'Plantilla basada en hallazgos'}</span> <span className="muted small">Generada {new Date(proto.generatedAt).toLocaleString('es-EC')}</span></p>
+            <p><span className={`badge ${proto.source === 'ia' ? 'good' : 'warn'}`}>{proto.source === 'ia' ? (proto.mode === 'textos' ? `IA redactó los textos · ${proto.model}` : `IA · ${proto.model}`) : 'Plantilla basada en hallazgos'}</span> <span className="muted small">Generada {new Date(proto.generatedAt).toLocaleString('es-EC')}</span></p>
             {proto.log.map((l, i) => <Notice key={i} tone="warn">{l}</Notice>)}
             <iframe title="Vista previa de la interfaz propuesta" sandbox="allow-scripts" srcDoc={proto.html} style={{ width: '100%', height: 620, border: '1px solid var(--line)', borderRadius: 12, background: '#fff' }} />
             <div className="table-wrap"><table>

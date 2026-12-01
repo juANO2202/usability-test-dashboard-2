@@ -88,3 +88,17 @@ test('propuesta con IA: siempre lleva estilos base y se rechaza el CSS de rellen
   assert.ok(out.indexOf(BASE_CSS) < out.indexOf('Estilos personalizados'), 'los estilos base van antes que los del modelo');
   assert.ok(withBaseStyles('<html><body><p>x</p></body></html>').includes(BASE_CSS), 'también sin <head>');
 });
+
+test('propuesta rápida: los textos de la IA se validan y no pueden inyectar HTML ni scripts', async () => {
+  const { validateCopy, ruleInterface } = await import('../server/audit.js');
+  const v = validateCopy({ lead: 'Acceso al sistema del taller', ayuda: '<b>hola</b> mundo', errClave: 'Visita http://malo.example', errCorreoVacio: 'Escribe tu correo para continuar.', verificando: 'x' });
+  assert.ok(validateCopy({ ayuda: 'Si no tienes cuenta, pídela en el taller o escribe a soporte@taller.com' }).problems.includes('ayuda'), 'no se aceptan correos inventados');
+  assert.ok(validateCopy({ ayuda: '¿Olvidaste tu contraseña? o escribe a' }).problems.includes('ayuda'), 'el texto debe hablar de la cuenta');
+  assert.deepEqual(Object.keys(v.copy), ['lead', 'errCorreoVacio']);
+  assert.deepEqual(v.problems.sort(), ['ayuda', 'errClave', 'verificando']);
+  const bundle = { evaluation: { name: 'AutoSolución — Login' }, findings: [{ code: 'H-01', key: 'sin-recuperacion', severity: 3, heuristic: 'H3 Control y libertad del usuario' }, { code: 'H-02', key: 'sin-ayuda-cuenta', severity: 2, heuristic: 'H10 Ayuda y documentación' }] };
+  const out = ruleInterface(bundle, null, { errClave: 'Escribe "tu clave" </script><script>alert(1)</script>' });
+  assert.ok(!/<script>alert/.test(out.html), 'no se rompe el <script> de la plantilla');
+  assert.ok(!out.html.includes('${'), 'sin interpolaciones sin resolver');
+  assert.ok(out.html.includes('\u003c/script'));
+});

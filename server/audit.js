@@ -83,8 +83,16 @@ const pick = (bundle, keys, h) => bundle.findings.filter((f) => f.severity > 0 &
 const codesOf = (fs) => fs.map((f) => f.code);
 
 /** Pantalla de inicio de sesión mejorada, construida solo con los hallazgos registrados (respaldo sin IA). */
-export function ruleInterface(bundle, audit = null) {
+export const DEFAULT_COPY = {
+  lead: '', ayuda: '¿No tienes cuenta? Solicítala en el taller o escribe a', errCorreoVacio: 'Escribe tu correo electrónico.',
+  errCorreoFormato: 'Escribe un correo completo, por ejemplo nombre@dominio.com.', errClave: 'Escribe tu contraseña.', verificando: 'Verificando tus datos…',
+};
+const jsStr = (s) => JSON.stringify(String(s)).replace(/</g, '\\u003c'); // cadena segura dentro de <script>
+
+/** copy: textos opcionales (los redacta la IA); lo que falte o sea inválido usa DEFAULT_COPY. La estructura nunca cambia. */
+export function ruleInterface(bundle, audit = null, copy = {}) {
   if (audit?.snapshot && audit.snapshot.pageType !== 'login') return genericInterface(bundle, audit.snapshot);
+  const T = { ...DEFAULT_COPY, ...copy };
   const ev = bundle.evaluation;
   const changes = [];
   const add = (fs, text) => { if (fs.length) changes.push({ findings: codesOf(fs), change: text }); return fs.length > 0; };
@@ -120,7 +128,7 @@ a{color:var(--azul)}
 .aside .secondary{margin-top:10px}
 </style></head>
 <body><main>
-<h1>Iniciar sesión</h1><p class="lead">${name}</p>
+<h1>Iniciar sesión</h1><p class="lead">${T.lead ? esc(T.lead) : name}</p>
 <form id="f" novalidate>
 <label for="correo">Correo electrónico</label>
 <input id="correo" type="email" autocomplete="username" placeholder="correo@ejemplo.com"${inline ? ' aria-describedby="e1"' : ''}>
@@ -132,17 +140,17 @@ a{color:var(--azul)}
 <button class="primary" type="submit">Iniciar sesión</button>
 <p role="status" aria-live="polite" id="estado" class="err" style="color:var(--suave)"></p>
 </form>
-${help ? '<p class="aside">¿No tienes cuenta? Solicítala en el taller o escribe a <a href="#contacto">soporte del taller</a>.</p>' : ''}
+${help ? `<p class="aside">${esc(T.ayuda)} <a href="#contacto">soporte del taller</a>.</p>` : ''}
 <div class="${help ? '' : 'aside'}" style="text-align:center">${install ? '<button class="secondary" type="button">Instalar aplicación</button>' : '<button class="primary" type="button" style="width:auto;padding:0 16px;min-height:38px;margin-top:18px">Instalar aplicación</button>'}</div>
 </main>
 <script>
 document.getElementById('f').addEventListener('submit',function(e){e.preventDefault();
 var c=document.getElementById('correo'),p=document.getElementById('clave'),e1=document.getElementById('e1'),e2=document.getElementById('e2'),s=document.getElementById('estado');var bad=false;
 e1.textContent='';e2.textContent='';
-if(!c.value||c.value.indexOf('@')<1){e1.textContent=c.value?'Escribe un correo completo, por ejemplo nombre@dominio.com.':'Escribe tu correo electrónico.';bad=true}
-if(!p.value){e2.textContent='Escribe tu contraseña.';bad=true}
+if(!c.value||c.value.indexOf('@')<1){e1.textContent=c.value?${jsStr(T.errCorreoFormato)}:${jsStr(T.errCorreoVacio)};bad=true}
+if(!p.value){e2.textContent=${jsStr(T.errClave)};bad=true}
 if(bad){(e1.textContent?c:p).focus();s.textContent='';return}
-s.textContent='Verificando tus datos…'});
+s.textContent=${jsStr(T.verificando)}});
 </script>
 </body></html>`;
   return { html, changes, usedContrast: contrast, usedLive: live };
@@ -228,12 +236,45 @@ export function validateHtml(raw) {
   return { ok: !problems.length, html: h, problems };
 }
 
-export async function generatePrototype(bundle, audit, { useAI = true } = {}) {
+const SYSTEM_COPY = `Eres redactor UX en español. Recibes los hallazgos de una pantalla de inicio de sesión y devuelves SOLO un JSON con los textos de la pantalla corregida.
+Reglas: frases cortas y claras (máximo 110 caracteres), sin HTML, sin enlaces, sin correos ni teléfonos, sin cifras, sin inventar datos de contacto ni funciones.
+Formato: {"lead":"subtítulo breve de la pantalla","ayuda":"frase que explica cómo obtener una cuenta y termina en 'o escribe a'","errCorreoVacio":"...","errCorreoFormato":"...","errClave":"...","verificando":"mensaje de estado al enviar"}`;
+
+/** Acepta solo textos cortos, sin etiquetas ni URLs; lo demás se descarta y queda el texto por defecto. */
+export function validateCopy(parsed) {
+  const out = {}, problems = [];
+  for (const k of Object.keys(DEFAULT_COPY)) {
+    const v = parsed?.[k];
+    if (v == null || v === '') continue;
+    if (typeof v !== 'string' || v.trim().length < 4 || v.length > 140 || /[<>@]|\d|https?:|www\./i.test(v) || (k === 'ayuda' && !/cuenta/i.test(v))) { problems.push(k); continue; }
+    out[k] = v.trim();
+  }
+  return { copy: out, problems };
+}
+
+/**
+ * Propuesta de interfaz. Por defecto es RÁPIDA: la estructura sale de la plantilla basada en los hallazgos (instantánea)
+ * y la IA solo redacta los textos (unos segundos). Con full: true la IA escribe toda la página (varios minutos en CPU).
+ */
+export async function generatePrototype(bundle, audit, { useAI = true, full = false } = {}) {
   const log = [];
-  const base = ruleInterface(bundle, audit);
   const st = useAI ? await ollamaStatus() : { available: false, error: 'IA desactivada por el usuario' };
-  let html = base.html, source = 'reglas', raw = null, input = null;
-  if (useAI && st.available && st.modelInstalled) {
+  const aiUp = useAI && st.available && st.modelInstalled;
+  let base = ruleInterface(bundle, audit);
+  let html = base.html, source = 'reglas', mode = 'plantilla', raw = null, input = null, system = null;
+  const findings = bundle.findings.filter((f) => f.severity > 0).map((f) => ({ codigo: f.code, titulo: f.title, mejora_propuesta: audit?.actions?.[f.code]?.proposal || '' }));
+  if (aiUp && !full) {
+    system = SYSTEM_COPY;
+    input = JSON.stringify({ pantalla: bundle.evaluation.scope || bundle.evaluation.name, hallazgos: findings });
+    try {
+      raw = await ollamaChat([{ role: 'system', content: system }, { role: 'user', content: input }], { json: true, temperature: 0.3, numCtx: 2048, numPredict: 260, timeoutMs: 90000 });
+      const v = validateCopy(JSON.parse(raw));
+      if (Object.keys(v.copy).length) { base = ruleInterface(bundle, audit, v.copy); html = base.html; source = 'ia'; mode = 'textos'; }
+      else log.push('La IA no devolvió textos válidos; se usaron los textos de la plantilla.');
+      if (v.problems.length) log.push(`Textos de la IA descartados por no cumplir las reglas: ${v.problems.join(', ')}.`);
+    } catch (e) { log.push(`Error con el modelo: ${e.name === 'AbortError' ? 'tiempo de espera agotado' : e.message}. Se usó la plantilla basada en hallazgos.`); }
+  } else if (aiUp && full) {
+    system = SYSTEM_UI;
     const ctx = {
       pantalla: bundle.evaluation.scope || bundle.evaluation.name,
       hallazgos: bundle.findings.filter((f) => f.severity > 0).map((f) => ({ codigo: f.code, titulo: f.title, descripcion: f.description, heuristica: f.heuristic, severidad: f.severity, mejora_propuesta: audit?.actions?.[f.code]?.proposal || '' })),
@@ -243,10 +284,10 @@ export async function generatePrototype(bundle, audit, { useAI = true } = {}) {
     };
     input = JSON.stringify(ctx, null, 1);
     try {
-      raw = await ollamaChat([{ role: 'system', content: SYSTEM_UI }, { role: 'user', content: `Datos de la evaluación (JSON):\n${input}\n\nGenera la pantalla rediseñada.` }], { temperature: 0.3, numCtx: 8192 });
+      raw = await ollamaChat([{ role: 'system', content: system }, { role: 'user', content: `Datos de la evaluación (JSON):\n${input}\n\nGenera la pantalla rediseñada.` }], { temperature: 0.3, numCtx: 8192 });
       const v = validateHtml(raw);
-      if (v.ok) { html = withBaseStyles(v.html); source = 'ia'; } else log.push(`Salida del modelo descartada: ${v.problems.join('; ')}. Se usó la plantilla basada en hallazgos.`);
+      if (v.ok) { html = withBaseStyles(v.html); source = 'ia'; mode = 'completo'; } else log.push(`Salida del modelo descartada: ${v.problems.join('; ')}. Se usó la plantilla basada en hallazgos.`);
     } catch (e) { log.push(`Error con el modelo: ${e.name === 'AbortError' ? 'tiempo de espera agotado' : e.message}. Se usó la plantilla basada en hallazgos.`); }
   } else if (useAI) log.push(`IA no disponible (${st.error || `modelo ${AI_CONFIG().model} no instalado`}); se usó la plantilla basada en hallazgos.`);
-  return { evaluationId: bundle.evaluation.id, generatedAt: new Date().toISOString(), source, model: source === 'ia' ? AI_CONFIG().model : null, html, changes: base.changes, log, evidence: { systemPrompt: SYSTEM_UI, input, response: raw } };
+  return { evaluationId: bundle.evaluation.id, generatedAt: new Date().toISOString(), source, mode, model: source === 'ia' ? AI_CONFIG().model : null, html, changes: base.changes, log, evidence: { systemPrompt: system || SYSTEM_COPY, input, response: raw } };
 }

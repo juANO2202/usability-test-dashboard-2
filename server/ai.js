@@ -39,10 +39,10 @@ export async function ollamaStatus() {
 }
 
 /** Una llamada al modelo local; devuelve el texto de la respuesta. Compartida con la propuesta de interfaz (audit.js). */
-export async function ollamaChat(messages, { json = false, temperature = 0.2, numCtx = 4096, numPredict } = {}) {
+export async function ollamaChat(messages, { json = false, temperature = 0.2, numCtx = 4096, numPredict, timeoutMs } = {}) {
   const cfg = AI_CONFIG();
   const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), cfg.timeoutMs);
+  const timer = setTimeout(() => ctl.abort(), timeoutMs || cfg.timeoutMs);
   try {
     const r = await fetch(`${cfg.url}/api/chat`, {
       method: 'POST',

@@ -431,7 +431,7 @@ export function createApp() {
     const b = evaluationBundle(req.params.id);
     if (!b) return notFound(res, 'Evaluación');
     if (!b.findings.some((f) => f.severity > 0)) return res.status(422).json({ error: 'Registra al menos un hallazgo con severidad mayor que 0 antes de generar la interfaz.' });
-    const p = await generatePrototype(b, b.audit, { useAI: req.body?.useAI !== false });
+    const p = await generatePrototype(b, b.audit, { useAI: req.body?.useAI !== false, full: req.body?.full === true });
     const db = load();
     db.prototypes = db.prototypes.filter((x) => x.evaluationId !== b.evaluation.id);
     db.prototypes.push(p); save();
