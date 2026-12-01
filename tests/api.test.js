@@ -98,6 +98,18 @@ test('hallazgos: no se puede marcar validado sin mejora ni validación', async (
   assert.equal(ok.status, 201); assert.equal(ok.json.code, 'H-01'); findingId = ok.json.id;
 });
 
+test('hallazgos: tarea y participantes deben pertenecer a la evaluación', async () => {
+  const other = await call('POST', '/api/evaluations', { name: 'Otra evaluación', objective: 'Evaluación auxiliar para pruebas' });
+  const body = { title: 'Vínculo inválido', description: 'Referencia a datos ajenos', heuristic: 'H6 Reconocimiento antes que recuerdo', severity: 2 };
+  const r1 = await call('POST', `/api/evaluations/${other.json.id}/findings`, { ...body, taskId, participantIds: [] });
+  assert.equal(r1.status, 400); assert.ok(r1.json.fields.taskId);
+  const r2 = await call('POST', `/api/evaluations/${other.json.id}/findings`, { ...body, participantIds: [partIds[0]] });
+  assert.equal(r2.status, 400); assert.ok(r2.json.fields.participantIds);
+  const r3 = await call('POST', `/api/evaluations/${evId}/findings`, { ...body, status: 'corregido', improvement: 'Se corrigió', validation: { evaluationId: 'ev_inexistente' } });
+  assert.equal(r3.status, 400); assert.ok(r3.json.fields.validation);
+  await call('DELETE', `/api/evaluations/${other.json.id}`);
+});
+
 test('backlog sin IA usa plantillas y lo declara', async () => {
   const g = await call('POST', `/api/evaluations/${evId}/backlog/generate`, { useAI: false });
   assert.equal(g.status, 202);

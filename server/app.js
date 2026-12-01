@@ -160,11 +160,23 @@ export function createApp() {
   });
 
   // ---------- Hallazgos ----------
+  // Los vínculos de un hallazgo (tarea, participantes, evaluación que valida) deben existir y pertenecer a la evaluación.
+  const checkFindingLinks = (db, evaluationId, value, fields) => {
+    if (value.taskId && !db.tasks.some((t) => t.id === value.taskId && t.evaluationId === evaluationId)) fields.taskId = 'La tarea no pertenece a esta evaluación.';
+    const own = new Set(db.participants.filter((p) => p.evaluationId === evaluationId).map((p) => p.id));
+    if (value.participantIds.some((p) => !own.has(p))) fields.participantIds = 'Algún participante no pertenece a esta evaluación.';
+    if (value.validation) {
+      const vev = db.evaluations.find((x) => x.id === value.validation.evaluationId);
+      if (!vev) fields.validation = 'La evaluación que valida la corrección no existe.';
+      else if (value.validation.taskId && !db.tasks.some((t) => t.id === value.validation.taskId && t.evaluationId === vev.id)) fields.validation = 'La tarea de validación no pertenece a esa evaluación.';
+    }
+  };
   app.post('/api/evaluations/:id/findings', (req, res) => {
     const e = needEval(req, res); if (!e) return;
     const { value, fields } = V.finding(req.body || {});
-    if (Object.keys(fields).length) return bad(res, fields);
     const db = load();
+    checkFindingLinks(db, e.id, value, fields);
+    if (Object.keys(fields).length) return bad(res, fields);
     const mine = db.findings.filter((f) => f.evaluationId === e.id);
     const f = { id: uid('fi'), evaluationId: e.id, code: nextCode(mine, 'H', 2, '-'), ...value, createdAt: now() };
     db.findings.push(f); save(); res.status(201).json(f);
@@ -174,6 +186,7 @@ export function createApp() {
     const f = db.findings.find((x) => x.id === req.params.fid && x.evaluationId === req.params.id);
     if (!f) return notFound(res, 'Hallazgo');
     const { value, fields } = V.finding({ ...f, ...req.body });
+    checkFindingLinks(db, f.evaluationId, value, fields);
     if (Object.keys(fields).length) return bad(res, fields);
     Object.assign(f, value, { updatedAt: now() }); save(); res.json(f);
   });
@@ -237,22 +250,26 @@ export function createApp() {
 
   // ---------- Backlog con IA ----------
   const jobs = new Map();
+  const JOB_TTL_MS = 60 * 60 * 1000;
+  const pruneJobs = () => { const limit = Date.now() - JOB_TTL_MS; for (const [id, j] of jobs) if (j.state !== 'running' && j.finishedAt < limit) jobs.delete(id); };
   app.post('/api/evaluations/:id/backlog/generate', (req, res) => {
     const b = evaluationBundle(req.params.id);
     if (!b) return notFound(res, 'Evaluación');
     if (!b.findings.length) return res.status(422).json({ error: 'La evaluación no tiene hallazgos registrados. Registra al menos uno en la pestaña Hallazgos.' });
     if (b.backlog && !req.body?.replace && b.backlog.items.some((i) => i.status !== 'pendiente')) return res.status(409).json({ error: 'Ya existe un backlog con decisiones de revisión. Confirma que deseas reemplazarlo.', needsConfirm: true });
+    pruneJobs();
+    if ([...jobs.values()].some((j) => j.state === 'running' && j.evaluationId === b.evaluation.id)) return res.status(409).json({ error: 'Ya hay una generación en curso para esta evaluación. Espera a que termine.' });
     const jobId = uid('job');
-    const job = { id: jobId, state: 'running', progress: { done: 0, total: b.findings.length + 1, message: 'Iniciando…' } };
+    const job = { id: jobId, evaluationId: b.evaluation.id, state: 'running', progress: { done: 0, total: b.findings.length + 1, message: 'Iniciando…' } };
     jobs.set(jobId, job);
     generateBacklog(b, { useAI: req.body?.useAI !== false, onProgress: (p) => { job.progress = p; } })
       .then((bl) => {
         const db = load();
         db.backlogs = db.backlogs.filter((x) => x.evaluationId !== b.evaluation.id);
         db.backlogs.push(bl); save();
-        job.state = 'done';
+        job.state = 'done'; job.finishedAt = Date.now();
       })
-      .catch((e) => { job.state = 'error'; job.error = e.message; });
+      .catch((e) => { job.state = 'error'; job.error = e.message; job.finishedAt = Date.now(); });
     res.status(202).json({ jobId });
   });
   app.get('/api/jobs/:jid', (req, res) => {
