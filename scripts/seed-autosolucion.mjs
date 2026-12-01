@@ -1,22 +1,24 @@
-// Carga la evaluación heurística REAL de la pantalla de inicio de sesión de AutoSolución
-// (https://autosolucion-mecanica-a8194d62bbbf.herokuapp.com/login), observada el 2026-11-30.
-// No contiene participantes ni resultados: es una evaluación de expertos. No guarda credenciales.
+// Prepara la prueba de usabilidad del login de AutoSolución (https://autosolucion-mecanica-a8194d62bbbf.herokuapp.com/login):
+//  - plan, 4 tareas y 5 participantes (solo códigos P01–P05) listos para registrar en vivo;
+//  - hallazgos REALES medidos sobre la pantalla (2026-11-30), lista WCAG y Gestalt.
+// NO inventa resultados ni SUS: esos los registran ustedes durante la prueba. El consentimiento queda
+// «pendiente» (consent: false) hasta que cada estudiante lo firme. No guarda credenciales.
 // Uso: npm run seed:autosolucion   (idempotente: reemplaza la evaluación previa con el mismo nombre)
 import { load, save, uid, now } from '../server/db.js';
 
-const NAME = 'AutoSolución — Inicio de sesión (evaluación heurística)';
+const NAME = 'AutoSolución — Inicio de sesión (prueba de usabilidad)';
+const OLD_NAMES = [NAME, 'AutoSolución — Inicio de sesión (evaluación heurística)'];
 const db = load();
-const old = db.evaluations.find((e) => e.name === NAME);
-if (old) {
+for (const old of db.evaluations.filter((e) => OLD_NAMES.includes(e.name))) {
   db.evaluations = db.evaluations.filter((e) => e.id !== old.id);
   for (const k of ['tasks', 'participants', 'results', 'sus', 'findings', 'backlogs', 'audits', 'prototypes']) db[k] = db[k].filter((x) => x.evaluationId !== old.id);
 }
 const ev = {
-  id: uid('ev'), name: NAME, version: 'inicial', status: 'en curso', isDemo: false, createdAt: now(),
+  id: uid('ev'), name: NAME, version: 'inicial', status: 'planificada', isDemo: false, createdAt: now(),
   objective: 'Evaluar la usabilidad y accesibilidad de la pantalla de inicio de sesión del sistema del taller AutoSolución y proponer mejoras priorizadas.',
-  scope: 'Pantalla de inicio de sesión (/login). Las pantallas internas se agregan cuando el equipo tenga acceso.',
+  scope: 'Pantalla de inicio de sesión (/login) del sistema del taller AutoSolución. Prueba moderada con 5 estudiantes; las pantallas internas se pueden agregar desde «Analizar página».',
   successCriteria: 'Un usuario nuevo inicia sesión o recupera el acceso en menos de 30 segundos y sin errores.',
-  method: 'Evaluación heurística de expertos (Nielsen), lista de verificación WCAG 2.2, principios de Gestalt y matriz impacto × esfuerzo.',
+  method: 'Prueba moderada con pensamiento en voz alta (5 participantes, un equipo, una sesión de unos 10 minutos), más evaluación heurística de expertos (Nielsen), lista WCAG 2.2, Gestalt y matriz impacto × esfuerzo.',
   baselineId: null,
 };
 db.evaluations.push(ev);
@@ -29,6 +31,13 @@ const tasks = [
   T('T4', 'Instalar la aplicación en el equipo', 'Usar el botón de instalación sin confundirlo con el inicio de sesión.', 'Abre el diálogo de instalación sin iniciar sesión por error.', 20),
 ];
 db.tasks.push(...tasks);
+
+// Participantes: solo códigos y perfil general (sin nombres). Consentimiento pendiente hasta que lo firmen.
+const PROFILES = [['Estudiante de Software, 5.º semestre', 'Alta'], ['Estudiante de Software, 5.º semestre', 'Media'], ['Estudiante de Software, 5.º semestre', 'Media'], ['Estudiante de Software, 5.º semestre', 'Baja'], ['Estudiante de Software, 5.º semestre', 'Baja']];
+db.participants.push(...PROFILES.map(([profile, experience], i) => ({
+  id: uid('pa'), evaluationId: ev.id, code: `P${String(i + 1).padStart(2, '0')}`, profile, experience, consent: false,
+  notes: 'Consentimiento informado pendiente de firma el día de la prueba.', createdAt: now(),
+})));
 const tid = (c) => tasks.find((t) => t.code === c).id;
 
 const F = (n, key, title, description, evidence, heuristic, severity, task) => ({
@@ -77,4 +86,4 @@ db.audits.push({
   },
 });
 save();
-console.log(`Evaluación «${NAME}» cargada: ${tasks.length} tareas, 5 hallazgos, checklist WCAG y Gestalt.`);
+console.log(`Evaluación «${NAME}» cargada: ${tasks.length} tareas, 5 participantes (P01–P05), 5 hallazgos, checklist WCAG y Gestalt. Resultados y SUS: por registrar.`);
