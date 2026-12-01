@@ -21,6 +21,7 @@ export default function Backlog() {
   const bl = useAsync(() => (evId ? Promise.all([get(`/evaluations/${evId}`), get(`/evaluations/${evId}/backlog`)]) : Promise.resolve(null)), [evId]);
   const [job, setJob] = useState(null);
   const [useAI, setUseAI] = useState(true);
+  const [detail, setDetail] = useState(false);
   const [needConfirm, setNeedConfirm] = useState(false);
   const [filter, setFilter] = useState('todos');
   const [includeAll, setIncludeAll] = useState(false);
@@ -38,7 +39,7 @@ export default function Backlog() {
   const generate = async (replace = false) => {
     setNeedConfirm(false);
     try {
-      const { jobId } = await post(`/evaluations/${evId}/backlog/generate`, { useAI, replace });
+      const { jobId } = await post(`/evaluations/${evId}/backlog/generate`, { useAI, detail, replace });
       setJob({ state: 'running', progress: { done: 0, total: 1, message: 'Iniciando…' } });
       const poll = async () => {
         try {
@@ -89,6 +90,7 @@ export default function Backlog() {
         )}
         <div className="row" style={{ marginTop: 16 }}>
           <label className="check" style={{ minHeight: 44, alignItems: 'center' }}><input type="checkbox" checked={useAI && aiOk} disabled={!aiOk} onChange={(e) => setUseAI(e.target.checked)} /><span>Usar IA local</span></label>
+          <label className="check" style={{ minHeight: 44, alignItems: 'center' }} title="La IA también redacta las tareas y criterios (varios minutos). Sin marcar, solo redacta la historia y la recomendación y el resto sale de plantillas."><input type="checkbox" checked={detail && aiOk} disabled={!aiOk || !useAI} onChange={(e) => setDetail(e.target.checked)} /><span>Modo detallado (más lento)</span></label>
           <Button variant="primary" icon="spark" loading={!!job} onClick={() => generate(false)} disabled={!full || !full.findings.length}>{backlog ? 'Regenerar borrador' : 'Generar borrador'}</Button>
           {full && !full.findings.length && <span className="muted">Registra hallazgos en <Link to={`/evaluaciones/${evId}/hallazgos`}>la pestaña Hallazgos</Link> para generar.</span>}
         </div>
@@ -96,7 +98,7 @@ export default function Backlog() {
           <div role="status" aria-live="polite" style={{ marginTop: 16 }}>
             <div className="row spread small"><span>{job.progress.message}</span><span>{job.progress.done}/{job.progress.total}</span></div>
             <div className="progress" role="progressbar" aria-valuemin="0" aria-valuemax={job.progress.total} aria-valuenow={job.progress.done} aria-label="Progreso de generación"><div style={{ width: `${(job.progress.done / Math.max(1, job.progress.total)) * 100}%` }} /></div>
-            <p className="muted small" style={{ marginTop: 6 }}>Un modelo local puede tardar varios segundos por hallazgo.</p>
+            <p className="muted small" style={{ marginTop: 6 }}>{detail ? 'Modo detallado: puede tardar varios minutos por hallazgo en un equipo sin GPU.' : 'Modo rápido: normalmente de 15 a 40 segundos por hallazgo.'}</p>
           </div>
         )}
       </section>
@@ -106,7 +108,7 @@ export default function Backlog() {
           <section className="card" aria-labelledby="sum">
             <h2 id="sum">2 · Resumen del análisis</h2>
             <p>{backlog.summary}</p>
-            <p className="muted small" style={{ marginTop: 8 }}>Resumen redactado por: <strong>{backlog.engine.summarySource === 'ia' ? `IA (${backlog.engine.model})` : 'plantilla con datos'}</strong> · Generado {new Date(backlog.generatedAt).toLocaleString('es-EC')}</p>
+            <p className="muted small" style={{ marginTop: 8 }}>Resumen redactado por: <strong>{backlog.engine.summarySource === 'ia' ? `IA (${backlog.engine.model})` : 'plantilla con datos'}</strong> · Generado {new Date(backlog.generatedAt).toLocaleString('es-EC')}{backlog.engine.aiAvailable && ` · Modo ${backlog.engine.mode === 'detallado' ? 'detallado' : 'rápido'}`}</p>
             {backlog.log.length > 0 && <Notice tone="warn" style={{ marginTop: 12 }}><div><strong>Incidencias durante la generación</strong><ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>{backlog.log.map((l, i) => <li key={i}>{l}</li>)}</ul></div></Notice>}
           </section>
 

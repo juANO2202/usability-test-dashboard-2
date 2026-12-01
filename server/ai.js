@@ -39,7 +39,7 @@ export async function ollamaStatus() {
 }
 
 /** Una llamada al modelo local; devuelve el texto de la respuesta. Compartida con la propuesta de interfaz (audit.js). */
-export async function ollamaChat(messages, { json = false, temperature = 0.2, numCtx = 4096 } = {}) {
+export async function ollamaChat(messages, { json = false, temperature = 0.2, numCtx = 4096, numPredict } = {}) {
   const cfg = AI_CONFIG();
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), cfg.timeoutMs);
@@ -47,7 +47,8 @@ export async function ollamaChat(messages, { json = false, temperature = 0.2, nu
     const r = await fetch(`${cfg.url}/api/chat`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ model: cfg.model, messages, stream: false, ...(json ? { format: 'json' } : {}), options: { temperature, num_ctx: numCtx } }),
+      // keep_alive: el modelo queda cargado 30 min (cargarlo cuesta varios segundos); num_predict acota la respuesta.
+      body: JSON.stringify({ model: cfg.model, messages, stream: false, keep_alive: '30m', ...(json ? { format: 'json' } : {}), options: { temperature, num_ctx: numCtx, ...(numPredict ? { num_predict: numPredict } : {}) } }),
       signal: ctl.signal,
     });
     if (!r.ok) throw new Error(`Ollama respondió ${r.status}`);
@@ -57,9 +58,19 @@ export async function ollamaChat(messages, { json = false, temperature = 0.2, nu
   }
 }
 
-async function chatJSON(messages) {
-  const raw = await ollamaChat(messages, { json: true });
+async function chatJSON(messages, opts = {}) {
+  const raw = await ollamaChat(messages, { json: true, ...opts });
   return { raw, parsed: JSON.parse(raw) };
+}
+
+// Respuestas ya VALIDADAS (mismo modelo, modo y datos): regenerar un borrador sin cambios es instantáneo.
+// Las respuestas rechazadas nunca se guardan.
+const cache = new Map();
+const cacheKey = (messages, opts) => `${AI_CONFIG().model}|${JSON.stringify([messages, opts])}`;
+export const clearAiCache = () => cache.clear();
+function remember(key, value) {
+  cache.set(key, value);
+  if (cache.size > 200) cache.delete(cache.keys().next().value);
 }
 
 // ---------- Anonimización ----------
@@ -103,28 +114,29 @@ export function numbersGrounded(text, ctx) {
 const isSelfEval = (ev) => !!ev.isDemo || /usability test dashboard/i.test(`${ev.name} ${ev.scope || ''}`);
 const roleOf = (ev) => (isSelfEval(ev) ? 'evaluador de usabilidad' : 'usuario del sistema');
 
-export const systemPrompt = (ev) => `Eres un analista de usabilidad que ayuda a un equipo SCRUM de una universidad.
+export const systemPrompt = (ev, { fast = false } = {}) => `Eres un analista de usabilidad que ayuda a un equipo SCRUM de una universidad.
 ${isSelfEval(ev)
     ? 'La aplicación evaluada es "Usability Test Dashboard": una herramienta web para registrar pruebas de usabilidad (evaluaciones, tareas, participantes, resultados, hallazgos), ver un dashboard y exportar reportes. Sus usuarios son evaluadores, moderadores e investigadores de usabilidad. NO es un sistema de enseñanza ni de otro dominio.'
     : `La aplicación evaluada es «${anonymize(ev.name)}»${ev.scope ? ` (alcance: ${anonymize(ev.scope).slice(0, 300)})` : ''}. Sus usuarios son las personas que la usan en su trabajo; no asumas que es una herramienta de usabilidad ni de otro dominio distinto al descrito.`}
 Recibes UN hallazgo real de una evaluación de usabilidad con sus métricas. Propón la corrección más directa y concreta del problema descrito.
 Reglas estrictas:
 - En "historia", "como" es un rol de usuario de la aplicación (por ejemplo: ${roleOf(ev)}); "quiero" y "para" NO deben empezar con las palabras "que" ni "para".
-- Los criterios deben ser verificables y distintos entre sí; no repitas la misma condición.
-- Responde SOLO con un objeto JSON válido, en español.
+${fast ? '' : '- Los criterios deben ser verificables y distintos entre sí; no repitas la misma condición.\n'}- Responde SOLO con un objeto JSON válido, en español.
 - Usa únicamente los datos recibidos. No inventes cifras, participantes ni funciones que no se mencionen.
 - No cites números que no estén en los datos.
 - "categoria" debe ser exactamente una de: ${CATEGORIES.join(' | ')}.
 - "prioridad_sugerida" debe ser Alta, Media o Baja, según severidad, participantes afectados y métricas de la tarea; explica en "justificacion".
-Formato:
-{"categoria":"...","prioridad_sugerida":"Alta|Media|Baja","recomendacion":"una frase con la acción recomendada","historia":{"como":"...","quiero":"...","para":"..."},"tareas":[{"titulo":"...","detalle":"..."}],"criterios":["Dado ... cuando ... entonces ..."],"justificacion":"una o dos frases basadas en los datos"}
-Entre 2 y 4 tareas técnicas y entre 2 y 4 criterios de aceptación verificables.`;
+${fast ? 'Responde de forma breve: cada campo de texto en una sola frase corta.\n' : ''}Formato:
+${fast
+    ? '{"categoria":"...","prioridad_sugerida":"Alta|Media|Baja","recomendacion":"una frase con la acción recomendada","historia":{"como":"...","quiero":"...","para":"..."},"justificacion":"una frase basada en los datos"}'
+    : '{"categoria":"...","prioridad_sugerida":"Alta|Media|Baja","recomendacion":"una frase con la acción recomendada","historia":{"como":"...","quiero":"...","para":"..."},"tareas":[{"titulo":"...","detalle":"..."}],"criterios":["Dado ... cuando ... entonces ..."],"justificacion":"una o dos frases basadas en los datos"}'}
+${fast ? '' : 'Entre 2 y 4 tareas técnicas y entre 2 y 4 criterios de aceptación verificables.'}`;
 
-export const userPrompt = (ctx) => `Datos del hallazgo y sus métricas (JSON):\n${JSON.stringify(ctx, null, 1)}\n\nGenera la historia de usuario, las tareas técnicas y los criterios de aceptación para corregirlo.`;
+export const userPrompt = (ctx, { fast = false } = {}) => `Datos del hallazgo y sus métricas (JSON):\n${JSON.stringify(ctx)}\n\n${fast ? 'Genera la historia de usuario y la recomendación para corregirlo.' : 'Genera la historia de usuario, las tareas técnicas y los criterios de aceptación para corregirlo.'}`;
 
 // ---------- Validación de la salida del modelo ----------
 const isStr = (s, min = 3) => typeof s === 'string' && s.trim().length >= min;
-export function validateDraft(d, ctx) {
+export function validateDraft(d, ctx, { needLists = true } = {}) {
   const problems = [];
   if (!d || typeof d !== 'object') return { ok: false, problems: ['No es un objeto'] };
   const cat = CATEGORIES.find((c) => c.toLowerCase() === String(d.categoria || '').toLowerCase());
@@ -134,9 +146,9 @@ export function validateDraft(d, ctx) {
   const prio = ['Alta', 'Media', 'Baja'].find((x) => x.toLowerCase() === String(d.prioridad_sugerida || '').toLowerCase());
   if (!prio) problems.push('prioridad sugerida no válida');
   const tareas = Array.isArray(d.tareas) ? d.tareas.filter((t) => t && isStr(t.titulo)) : [];
-  if (tareas.length < 1) problems.push('sin tareas técnicas');
+  if (needLists && tareas.length < 1) problems.push('sin tareas técnicas');
   const criterios = Array.isArray(d.criterios) ? d.criterios.filter((c) => isStr(c, 8)) : [];
-  if (criterios.length < 1) problems.push('sin criterios de aceptación');
+  if (needLists && criterios.length < 1) problems.push('sin criterios de aceptación');
   if (problems.length) return { ok: false, problems };
   let justificacion = isStr(d.justificacion, 8) ? d.justificacion.trim() : '';
   const recomendacion = isStr(d.recomendacion, 8) ? d.recomendacion.trim() : '';
@@ -213,13 +225,14 @@ export function ruleSummary(bundle, stats, items) {
  * Genera el borrador. onProgress({done,total,message}) permite mostrar avance en la interfaz.
  * useAI=false fuerza el modo de plantillas (útil sin Ollama).
  */
-export async function generateBacklog(bundle, { useAI = true, onProgress = () => {} } = {}) {
+export async function generateBacklog(bundle, { useAI = true, detail = false, onProgress = () => {} } = {}) {
   const stats = computeStats(bundle);
   const cfg = AI_CONFIG();
   const status = useAI ? await ollamaStatus() : { available: false, error: 'IA desactivada por el usuario' };
   const aiUp = useAI && status.available && status.modelInstalled;
   const log = [];
-  const system = systemPrompt(bundle.evaluation);
+  const fast = !detail; // modo rápido: la IA redacta historia, recomendación y justificación; tareas y criterios salen de plantillas
+  const system = systemPrompt(bundle.evaluation, { fast });
   if (useAI && !aiUp) log.push(`IA no disponible (${status.error || `modelo ${cfg.model} no instalado`}); se usan plantillas basadas en datos.`);
 
   const open = bundle.findings.filter((f) => f.severity > 0 && f.status !== 'validado');
@@ -240,11 +253,20 @@ export async function generateBacklog(bundle, { useAI = true, onProgress = () =>
     let note = null;
     if (aiUp) {
       try {
-        const messages = [{ role: 'system', content: system }, { role: 'user', content: userPrompt(ctx) }];
-        const { raw, parsed } = await chatJSON(messages);
-        const v = validateDraft(parsed, ctx);
+        const messages = [{ role: 'system', content: system }, { role: 'user', content: userPrompt(ctx, { fast }) }];
+        const opts = fast ? { numCtx: 2048, numPredict: 320 } : {};
+        const key = cacheKey(messages, opts);
+        const cached = cache.get(key);
+        const { raw, parsed } = cached || await chatJSON(messages, opts);
+        const v = validateDraft(parsed, ctx, { needLists: !fast });
+        if (v.ok && !cached) remember(key, { raw, parsed });
         calls.push({ finding: f.code, ok: v.ok, problems: v.problems || [], input: messages[1].content, response: raw });
-        if (v.ok) { draft = v.value; source = 'ia'; if (!draft.rationale) { draft.rationale = dataRationale(ctx); } }
+        if (v.ok) {
+          draft = v.value; source = 'ia';
+          if (!draft.rationale) draft.rationale = dataRationale(ctx);
+          if (fast) { const base = ruleDraft(f, ctx, bundle.evaluation); draft.tasks = base.tasks; draft.criteria = base.criteria; }
+          if (cached) log.push(`${f.code}: respuesta reutilizada (sin cambios desde la última generación).`);
+        }
         else note = `Salida del modelo descartada: ${v.problems.join('; ')}`;
       } catch (e) {
         note = `Error con el modelo: ${e.name === 'AbortError' ? 'tiempo de espera agotado' : e.message}`;
@@ -278,7 +300,7 @@ export async function generateBacklog(bundle, { useAI = true, onProgress = () =>
   onProgress({ done: ranked.length, total, message: 'Redactando resumen…' });
   let summary = ruleSummary(bundle, stats, items);
   let summarySource = 'reglas';
-  if (aiUp && items.length) {
+  if (aiUp && items.length && !fast) { // en modo rápido el resumen se arma solo con datos (sin otra llamada al modelo)
     try {
       // La IA solo interpreta las métricas (sin códigos de hallazgo): la lista de hallazgos
       // priorizados la agrega el código con datos exactos, para que nunca se mezclen.
@@ -302,7 +324,7 @@ export async function generateBacklog(bundle, { useAI = true, onProgress = () =>
   return {
     evaluationId: bundle.evaluation.id,
     generatedAt: new Date().toISOString(),
-    engine: { model: aiUp ? cfg.model : null, url: aiUp ? cfg.url : null, aiAvailable: aiUp, summarySource },
+    engine: { model: aiUp ? cfg.model : null, url: aiUp ? cfg.url : null, aiAvailable: aiUp, summarySource, mode: fast ? 'rapido' : 'detallado' },
     summary,
     items,
     decisions: [],

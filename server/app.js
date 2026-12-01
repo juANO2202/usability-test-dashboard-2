@@ -260,7 +260,7 @@ export function createApp() {
     const jobId = uid('job');
     const job = { id: jobId, state: 'running', progress: { done: 0, total: b.findings.length + 1, message: 'Iniciando…' } };
     jobs.set(jobId, job);
-    generateBacklog(b, { useAI: req.body?.useAI !== false, onProgress: (p) => { job.progress = p; } })
+    generateBacklog(b, { useAI: req.body?.useAI !== false, detail: req.body?.detail === true, onProgress: (p) => { job.progress = p; } })
       .then((bl) => {
         const db = load();
         db.backlogs = db.backlogs.filter((x) => x.evaluationId !== b.evaluation.id);

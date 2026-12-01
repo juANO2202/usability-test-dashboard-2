@@ -8,6 +8,7 @@ process.env.UTD_DB_FILE = path.join(os.tmpdir(), `utd-test-${process.pid}.json`)
 
 let server, base, fakeOllama, mode = 'good';
 const { createApp } = await import('../server/app.js');
+const { clearAiCache } = await import('../server/ai.js');
 
 // Ollama simulado: permite probar la integración sin depender del modelo real.
 function startFake() {
@@ -113,6 +114,7 @@ test('backlog sin IA usa plantillas y lo declara', async () => {
 
 async function generate(m) {
   mode = m;
+  clearAiCache(); // cada prueba simula un comportamiento distinto del modelo con los mismos datos
   const g = await call('POST', `/api/evaluations/${evId}/backlog/generate`, { replace: true });
   let job;
   for (let i = 0; i < 100; i++) { job = (await call('GET', `/api/jobs/${g.json.jobId}`)).json; if (job.state !== 'running') break; await new Promise((r) => setTimeout(r, 50)); }
@@ -230,4 +232,15 @@ test('Cargar datos demo: precarga AutoSolución con resultados simulados marcado
   assert.ok(d.results.every((r) => /simulado/i.test(r.notes)));
   assert.equal((await call('DELETE', '/api/demo')).json.removed, 1);
   assert.ok(!(await call('GET', '/api/evaluations')).json.some((e) => e.preloaded));
+});
+
+test('IA: segunda generación sin cambios reutiliza las respuestas validadas (instantánea)', async () => {
+  const first = await generate('good');
+  assert.ok(first.items.length > 0);
+  mode = 'down'; // si se volviera a llamar al modelo caería a plantillas; la caché lo evita
+  const g = await call('POST', `/api/evaluations/${evId}/backlog/generate`, { replace: true });
+  let job; for (let i = 0; i < 100; i++) { job = (await call('GET', `/api/jobs/${g.json.jobId}`)).json; if (job.state !== 'running') break; await new Promise((r) => setTimeout(r, 50)); }
+  const second = (await call('GET', `/api/evaluations/${evId}/backlog`)).json;
+  assert.deepEqual(second.items.map((i) => i.source), first.items.map((i) => i.source));
+  assert.ok(second.log.some((l) => /reutilizada/.test(l)));
 });
