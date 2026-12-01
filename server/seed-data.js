@@ -100,7 +100,7 @@ export function removeDemo() {
   const db = load();
   const ids = new Set(db.evaluations.filter((e) => e.isDemo).map((e) => e.id));
   db.evaluations = db.evaluations.filter((e) => !ids.has(e.id));
-  for (const k of ['tasks', 'participants', 'results', 'sus', 'findings', 'backlogs']) db[k] = db[k].filter((x) => !ids.has(x.evaluationId));
+  for (const k of ['tasks', 'participants', 'results', 'sus', 'findings', 'backlogs', 'audits', 'prototypes']) db[k] = db[k].filter((x) => !ids.has(x.evaluationId));
   save();
   return { removed: ids.size };
 }
