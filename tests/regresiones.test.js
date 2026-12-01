@@ -6,6 +6,7 @@ import http from 'node:http';
 import { generateBacklog, systemPrompt, ruleSummary, dataRationale } from '../server/ai.js';
 import { hasEmail, maskEmails } from '../shared/privacy.js';
 import { validateUrl } from '../server/analyzer.js';
+import { withBaseStyles, validateHtml, BASE_CSS } from '../server/audit.js';
 
 process.env.UTD_DB_FILE = path.join(os.tmpdir(), `utd-regresiones-${process.pid}.json`);
 const { createApp } = await import('../server/app.js');
@@ -78,4 +79,12 @@ test('API: códigos únicos tras borrar, limpieza de referencias y Host local ob
     assert.equal(status, 403);
     assert.equal((await fetch(`${base}/browser/status`)).status, 200);
   } finally { server.close(); }
+});
+
+test('propuesta con IA: siempre lleva estilos base y se rechaza el CSS de relleno', () => {
+  const pobre = '<!doctype html><html lang="es"><head><title>x</title><style>/* Estilos personalizados aquí */</style></head><body><form><label for="a">A</label><input id="a"></form></body></html>';
+  assert.ok(validateHtml(pobre + ' '.repeat(500)).problems.includes('CSS de relleno sin escribir'));
+  const out = withBaseStyles(pobre);
+  assert.ok(out.indexOf(BASE_CSS) < out.indexOf('Estilos personalizados'), 'los estilos base van antes que los del modelo');
+  assert.ok(withBaseStyles('<html><body><p>x</p></body></html>').includes(BASE_CSS), 'también sin <head>');
 });

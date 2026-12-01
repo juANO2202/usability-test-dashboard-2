@@ -148,6 +148,16 @@ s.textContent='Verificando tus datos…'});
   return { html, changes, usedContrast: contrast, usedLive: live };
 }
 
+// Estilos base que garantizan una página legible aunque el modelo escriba un CSS pobre o vacío.
+export const BASE_CSS = `*{box-sizing:border-box}body{margin:0;font:16px/1.55 system-ui,Segoe UI,sans-serif;color:#14212b;background:#eef2f4}
+.skip{position:absolute;left:-999px;top:8px;background:#fff;padding:8px 12px;border-radius:6px}.skip:focus{left:8px;z-index:9}
+main{max-width:640px;margin:32px auto;background:#fff;padding:28px;border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,.1)}
+h1{margin:0 0 16px;font-size:1.5rem;color:#175a91}label{display:block;font-weight:600;margin-top:16px}
+input,select,textarea{width:100%;min-height:46px;padding:10px 12px;border:1px solid #8a99a6;border-radius:8px;font:inherit}
+.ayuda{margin:4px 0 0;color:#4a5a66;font-size:.9rem}
+button{margin-top:22px;min-height:48px;padding:0 24px;border:0;border-radius:8px;background:#175a91;color:#fff;font:inherit;font-weight:600;cursor:pointer}
+:focus-visible{outline:3px solid #f5a300;outline-offset:2px}a{color:#175a91}nav ul{padding-left:20px}`;
+
 const AUTOC = { email: 'email', password: 'current-password', tel: 'tel', name: 'name', username: 'username' };
 /** Página genérica rediseñada a partir de la captura (snapshot) de la original; aplica solo lo que los hallazgos piden. */
 export function genericInterface(bundle, snap) {
@@ -180,14 +190,7 @@ export function genericInterface(bundle, snap) {
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${title}</title>
 <style>
-*{box-sizing:border-box}body{margin:0;font:16px/1.55 system-ui,Segoe UI,sans-serif;color:#14212b;background:#eef2f4}
-.skip{position:absolute;left:-999px;top:8px;background:#fff;padding:8px 12px;border-radius:6px}.skip:focus{left:8px;z-index:9}
-main{max-width:640px;margin:32px auto;background:#fff;padding:28px;border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,.1)}
-h1{margin:0 0 16px;font-size:1.5rem;color:#175a91}label{display:block;font-weight:600;margin-top:16px}
-input,select,textarea{width:100%;min-height:46px;padding:10px 12px;border:1px solid #8a99a6;border-radius:8px;font:inherit}
-.ayuda{margin:4px 0 0;color:#4a5a66;font-size:.9rem}
-button{margin-top:22px;min-height:48px;padding:0 24px;border:0;border-radius:8px;background:#175a91;color:#fff;font:inherit;font-weight:600;cursor:pointer}
-:focus-visible{outline:3px solid #f5a300;outline-offset:2px}a{color:#175a91}nav ul{padding-left:20px}
+${BASE_CSS}
 </style></head>
 <body><a class="skip" href="#main">Saltar al contenido</a>
 <main id="main"><h1>${h1}</h1>
@@ -204,6 +207,13 @@ Reglas estrictas:
 - Mantén la misma finalidad de la pantalla; no agregues funciones que ningún hallazgo justifique.
 - Responde únicamente con el HTML, sin explicaciones ni bloques de código.`;
 
+/** Antepone BASE_CSS al <head>: lo que escriba el modelo se aplica después y puede sobrescribirlo. */
+export function withBaseStyles(html) {
+  const tag = `<style>/* base */${BASE_CSS}</style>`;
+  if (/<head[^>]*>/i.test(html)) return html.replace(/<head[^>]*>/i, (m) => m + tag);
+  return html.replace(/<html[^>]*>/i, (m) => `${m}<head><meta charset="utf-8">${tag}</head>`);
+}
+
 export function validateHtml(raw) {
   let h = String(raw || '').trim().replace(/^```(?:html)?\s*/i, '').replace(/```\s*$/, '').trim();
   const problems = [];
@@ -213,6 +223,7 @@ export function validateHtml(raw) {
   if (/<script[\s>]/i.test(h)) problems.push('contiene script');
   if (/\son\w+\s*=/i.test(h)) problems.push('contiene atributos on*');
   if (/https?:\/\//i.test(h)) problems.push('contiene URLs externas');
+  if (/estilos personalizados aqu[ií]/i.test(h)) problems.push('CSS de relleno sin escribir');
   if (h.length < 400 || h.length > 30000) problems.push('longitud fuera de rango');
   return { ok: !problems.length, html: h, problems };
 }
@@ -234,7 +245,7 @@ export async function generatePrototype(bundle, audit, { useAI = true } = {}) {
     try {
       raw = await ollamaChat([{ role: 'system', content: SYSTEM_UI }, { role: 'user', content: `Datos de la evaluación (JSON):\n${input}\n\nGenera la pantalla rediseñada.` }], { temperature: 0.3, numCtx: 8192 });
       const v = validateHtml(raw);
-      if (v.ok) { html = v.html; source = 'ia'; } else log.push(`Salida del modelo descartada: ${v.problems.join('; ')}. Se usó la plantilla basada en hallazgos.`);
+      if (v.ok) { html = withBaseStyles(v.html); source = 'ia'; } else log.push(`Salida del modelo descartada: ${v.problems.join('; ')}. Se usó la plantilla basada en hallazgos.`);
     } catch (e) { log.push(`Error con el modelo: ${e.name === 'AbortError' ? 'tiempo de espera agotado' : e.message}. Se usó la plantilla basada en hallazgos.`); }
   } else if (useAI) log.push(`IA no disponible (${st.error || `modelo ${AI_CONFIG().model} no instalado`}); se usó la plantilla basada en hallazgos.`);
   return { evaluationId: bundle.evaluation.id, generatedAt: new Date().toISOString(), source, model: source === 'ia' ? AI_CONFIG().model : null, html, changes: base.changes, log, evidence: { systemPrompt: SYSTEM_UI, input, response: raw } };
