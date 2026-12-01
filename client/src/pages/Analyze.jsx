@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ApiError, get, post } from '../api.js';
+import { ApiError, post, useEvaluations } from '../api.js';
 import { Button, Field, Notice, useToast } from '../components/ui.jsx';
 
 export default function Analyze() {
@@ -14,13 +14,12 @@ export default function Analyze() {
   const [err, setErr] = useState({ message: '', fields: {} });
   const [done, setDone] = useState(null);
   const [target, setTarget] = useState(''); // '' = evaluación nueva
-  const [evals, setEvals] = useState([]);
+  const evalList = useEvaluations();
+  const evals = (evalList.data || []).filter((x) => !x.isDemo);
   const [render, setRender] = useState(false);
   const [local, setLocal] = useState(false);
   const [maxScreens, setMaxScreens] = useState(12);
   const [win, setWin] = useState({ open: false });
-
-  useEffect(() => { get('/evaluations').then((l) => setEvals(Array.isArray(l) ? l.filter((x) => !x.isDemo) : [])).catch(() => {}); }, []);
 
   const fail = (x, fallback) => setErr({ message: x instanceof ApiError ? x.message : fallback, fields: x.fields || {} });
   const reset = () => { setBusy(true); setErr({ message: '', fields: {} }); };

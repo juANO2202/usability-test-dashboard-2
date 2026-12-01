@@ -5,7 +5,7 @@
 //  2 Procesamiento-> el modelo local (Ollama) clasifica, resume y redacta; la PRIORIDAD la calcula
 //                    el código con una fórmula explicable (severidad × participantes afectados).
 //  3 Borrador     -> historia de usuario + tareas técnicas + criterios de aceptación + hallazgo vinculado.
-//  4 Revisión     -> el equipo acepta, edita o descarta (ver rutas en index.js).
+//  4 Revisión     -> el equipo acepta, edita o descarta (rutas en app.js).
 //  5 Exportación  -> .md y PDF (exporters.js).
 //
 // Protecciones contra recomendaciones sin sustento:
@@ -15,6 +15,7 @@
 //  - Si Ollama no responde o devuelve JSON inválido, ese ítem se genera con plantillas (source: "reglas")
 //    y queda marcado, de modo que nunca se presenta como salida del modelo.
 import { CATEGORIES, computeStats, priorityOf } from '../shared/metrics.js';
+import { maskEmails } from '../shared/privacy.js';
 
 export const AI_CONFIG = () => ({
   url: process.env.OLLAMA_URL || 'http://127.0.0.1:11434',
@@ -37,31 +38,33 @@ export async function ollamaStatus() {
   }
 }
 
-async function chatJSON(messages, { signal } = {}) {
+/** Una llamada al modelo local; devuelve el texto de la respuesta. Compartida con la propuesta de interfaz (audit.js). */
+export async function ollamaChat(messages, { json = false, temperature = 0.2, numCtx = 4096 } = {}) {
   const cfg = AI_CONFIG();
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), cfg.timeoutMs);
-  signal?.addEventListener?.('abort', () => ctl.abort());
   try {
     const r = await fetch(`${cfg.url}/api/chat`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ model: cfg.model, messages, stream: false, format: 'json', options: { temperature: 0.2, num_ctx: 4096 } }),
+      body: JSON.stringify({ model: cfg.model, messages, stream: false, ...(json ? { format: 'json' } : {}), options: { temperature, num_ctx: numCtx } }),
       signal: ctl.signal,
     });
     if (!r.ok) throw new Error(`Ollama respondió ${r.status}`);
-    const j = await r.json();
-    const raw = j?.message?.content ?? '';
-    return { raw, parsed: JSON.parse(raw) };
+    return (await r.json())?.message?.content ?? '';
   } finally {
     clearTimeout(timer);
   }
 }
 
+async function chatJSON(messages) {
+  const raw = await ollamaChat(messages, { json: true });
+  return { raw, parsed: JSON.parse(raw) };
+}
+
 // ---------- Anonimización ----------
-const EMAIL = /[\w.+-]+@[\w-]+\.[\w.-]+/g;
 const PHONE = /\b\d{7,}\b/g;
-export const anonymize = (text = '') => String(text).replace(EMAIL, '[correo]').replace(PHONE, '[número]');
+export const anonymize = (text = '') => maskEmails(text).replace(PHONE, '[número]');
 
 // ---------- Contexto enviado al modelo ----------
 export function buildFindingContext(bundle, finding, stats) {
@@ -96,11 +99,17 @@ export function numbersGrounded(text, ctx) {
   return nums.every((n) => ok.has(n) || ok.has(String(Number(n))));
 }
 
-const SYSTEM = `Eres un analista de usabilidad que ayuda a un equipo SCRUM de una universidad.
-La aplicación evaluada es "Usability Test Dashboard": una herramienta web para registrar pruebas de usabilidad (evaluaciones, tareas, participantes, resultados, hallazgos), ver un dashboard y exportar reportes. Sus usuarios son evaluadores, moderadores e investigadores de usabilidad. NO es un sistema de enseñanza ni de otro dominio.
+/** ¿La evaluación es sobre este mismo dashboard (datos DEMO o de uso propio)? Cambia el rol de usuario y la descripción de la app. */
+const isSelfEval = (ev) => !!ev.isDemo || /usability test dashboard/i.test(`${ev.name} ${ev.scope || ''}`);
+const roleOf = (ev) => (isSelfEval(ev) ? 'evaluador de usabilidad' : 'usuario del sistema');
+
+export const systemPrompt = (ev) => `Eres un analista de usabilidad que ayuda a un equipo SCRUM de una universidad.
+${isSelfEval(ev)
+    ? 'La aplicación evaluada es "Usability Test Dashboard": una herramienta web para registrar pruebas de usabilidad (evaluaciones, tareas, participantes, resultados, hallazgos), ver un dashboard y exportar reportes. Sus usuarios son evaluadores, moderadores e investigadores de usabilidad. NO es un sistema de enseñanza ni de otro dominio.'
+    : `La aplicación evaluada es «${anonymize(ev.name)}»${ev.scope ? ` (alcance: ${anonymize(ev.scope).slice(0, 300)})` : ''}. Sus usuarios son las personas que la usan en su trabajo; no asumas que es una herramienta de usabilidad ni de otro dominio distinto al descrito.`}
 Recibes UN hallazgo real de una evaluación de usabilidad con sus métricas. Propón la corrección más directa y concreta del problema descrito.
 Reglas estrictas:
-- En "historia", "como" es un rol de usuario de la aplicación (por ejemplo: evaluador de usabilidad); "quiero" y "para" NO deben empezar con las palabras "que" ni "para".
+- En "historia", "como" es un rol de usuario de la aplicación (por ejemplo: ${roleOf(ev)}); "quiero" y "para" NO deben empezar con las palabras "que" ni "para".
 - Los criterios deben ser verificables y distintos entre sí; no repitas la misma condición.
 - Responde SOLO con un objeto JSON válido, en español.
 - Usa únicamente los datos recibidos. No inventes cifras, participantes ni funciones que no se mencionen.
@@ -130,7 +139,6 @@ export function validateDraft(d, ctx) {
   if (criterios.length < 1) problems.push('sin criterios de aceptación');
   if (problems.length) return { ok: false, problems };
   let justificacion = isStr(d.justificacion, 8) ? d.justificacion.trim() : '';
-  let groundedNote = null;
   const recomendacion = isStr(d.recomendacion, 8) ? d.recomendacion.trim() : '';
   const joined = [h.como, h.quiero, h.para, justificacion, recomendacion, ...tareas.map((t) => `${t.titulo} ${t.detalle || ''}`), ...criterios].join(' ');
   if (!numbersGrounded(joined, ctx)) {
@@ -147,7 +155,6 @@ export function validateDraft(d, ctx) {
       tasks: tareas.slice(0, 4).map((t) => ({ title: t.titulo.trim(), detail: String(t.detalle || '').trim() })),
       criteria: criterios.slice(0, 4).map((c) => c.trim()),
       rationale: justificacion,
-      groundedNote,
     },
   };
 }
@@ -166,14 +173,14 @@ const RULES = {
   H10: { cat: 'Etiquetado y contenido', quiero: 'encontrar ayuda breve cuando la necesito', tasks: [['Ayuda contextual', 'Textos de apoyo junto a campos complejos.'], ['Página de ayuda', 'Guía de tareas frecuentes.']], crit: ['Dado un campo complejo, cuando el usuario lo enfoca, entonces ve una ayuda breve.', 'La ayuda es accesible por teclado.'] },
 };
 
-export function ruleDraft(finding, ctx) {
+export function ruleDraft(finding, ctx, ev = {}) {
   const key = (finding.heuristic || '').split(' ')[0];
   const r = RULES[key] || RULES.H1;
   const f = ctx.hallazgo;
   const a11y = /contraste|teclado|foco|lector|etiqueta accesible|aria/i.test(`${finding.title} ${finding.description}`);
   return {
     category: a11y ? 'Accesibilidad' : r.cat,
-    story: { como: 'evaluador de usabilidad', quiero: `${r.quiero} (hallazgo ${f.codigo}: ${f.titulo})`, para: 'completar mis tareas con menos errores y en menos tiempo' },
+    story: { como: roleOf(ev), quiero: `${r.quiero} (hallazgo ${f.codigo}: ${f.titulo})`, para: 'completar mis tareas con menos errores y en menos tiempo' },
     tasks: r.tasks.map(([title, detail]) => ({ title, detail })),
     criteria: r.crit,
     rationale: dataRationale(ctx),
@@ -185,14 +192,17 @@ export function dataRationale(ctx) {
   const f = ctx.hallazgo;
   const t = ctx.tarea;
   let s = f.participantes_total ? `El hallazgo ${f.codigo} (severidad ${f.severidad}) afectó a ${f.participantes_afectados} de ${f.participantes_total} participantes` : `El hallazgo ${f.codigo} (severidad ${f.severidad}) se observó en una evaluación heurística de expertos`;
-  if (t) s += `; en la tarea ${t.codigo} la tasa de éxito fue ${t.tasa_exito_pct}% y la mediana de tiempo ${t.mediana_segundos} s`;
+  if (t?.tasa_exito_pct != null) s += `; en la tarea ${t.codigo} la tasa de éxito fue ${t.tasa_exito_pct}%${t.mediana_segundos != null ? ` y la mediana de tiempo ${t.mediana_segundos} s` : ''}`;
   return s + '.';
 }
 
 export function ruleSummary(bundle, stats, items) {
   const alta = items.filter((i) => i.priority === 'Alta').length;
   const worst = [...stats.byTask].filter((t) => t.successRate != null).sort((a, b) => a.successRate - b.successRate)[0];
-  return `La evaluación "${bundle.evaluation.name}" reunió ${stats.participants} participantes y ${stats.attempts} intentos de tarea, con tasa de éxito de ${stats.successRate}% y mediana de ${stats.medianSeconds} s. ` +
+  const head = stats.attempts
+    ? `La evaluación "${bundle.evaluation.name}" reunió ${stats.participants} participantes y ${stats.attempts} intentos de tarea, con tasa de éxito de ${stats.successRate}% y mediana de ${stats.medianSeconds} s. `
+    : `La evaluación "${bundle.evaluation.name}" es una evaluación heurística de expertos: no tiene participantes ni intentos de tarea, por lo que no hay métricas de éxito ni de tiempo. `;
+  return head +
     (stats.sus.n ? `El SUS promedio fue ${stats.sus.mean} (${stats.sus.grade.label}). ` : '') +
     `Se registraron ${bundle.findings.length} hallazgos, ${alta} de prioridad alta. ` +
     (worst ? `La tarea con menor éxito fue ${worst.code} (${worst.successRate}%).` : '');
@@ -209,6 +219,7 @@ export async function generateBacklog(bundle, { useAI = true, onProgress = () =>
   const status = useAI ? await ollamaStatus() : { available: false, error: 'IA desactivada por el usuario' };
   const aiUp = useAI && status.available && status.modelInstalled;
   const log = [];
+  const system = systemPrompt(bundle.evaluation);
   if (useAI && !aiUp) log.push(`IA no disponible (${status.error || `modelo ${cfg.model} no instalado`}); se usan plantillas basadas en datos.`);
 
   const open = bundle.findings.filter((f) => f.severity > 0 && f.status !== 'validado');
@@ -229,7 +240,7 @@ export async function generateBacklog(bundle, { useAI = true, onProgress = () =>
     let note = null;
     if (aiUp) {
       try {
-        const messages = [{ role: 'system', content: SYSTEM }, { role: 'user', content: userPrompt(ctx) }];
+        const messages = [{ role: 'system', content: system }, { role: 'user', content: userPrompt(ctx) }];
         const { raw, parsed } = await chatJSON(messages);
         const v = validateDraft(parsed, ctx);
         calls.push({ finding: f.code, ok: v.ok, problems: v.problems || [], input: messages[1].content, response: raw });
@@ -241,7 +252,7 @@ export async function generateBacklog(bundle, { useAI = true, onProgress = () =>
       }
       if (note) log.push(`${f.code}: ${note}. Se usó plantilla.`);
     }
-    if (!draft) draft = ruleDraft(f, ctx);
+    if (!draft) draft = ruleDraft(f, ctx, bundle.evaluation);
     items.push({
       id: `HU-${String(n).padStart(2, '0')}`,
       findingId: f.id,
@@ -296,6 +307,6 @@ export async function generateBacklog(bundle, { useAI = true, onProgress = () =>
     items,
     decisions: [],
     log,
-    evidence: { systemPrompt: SYSTEM, calls },
+    evidence: { systemPrompt: system, calls },
   };
 }

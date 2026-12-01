@@ -74,7 +74,6 @@ export function addScreen(db, evaluationId, a, url) {
   if (!(audit.gestalt || []).length) audit.gestalt = a.gestalt;
   audit.screens = [...new Set([...(audit.screens || []), where])];
   audit.source = { ...(audit.source || {}), screens: [...(audit.source?.screens || []), compact(a, where)] };
-  if (!audit.snapshot) audit.snapshot = a.snapshot;
   audit.updatedAt = now();
   return { added, merged, screens: audit.screens.length };
 }

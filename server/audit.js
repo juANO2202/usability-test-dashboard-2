@@ -6,8 +6,8 @@
 //  - Lista de verificación WCAG 2.2 (criterios observables) y principios de Gestalt.
 //  - Matriz Impacto × Esfuerzo para priorizar mejoras.
 // La propuesta de interfaz NO inventa cambios: cada mejora aplicada cita el hallazgo que la origina.
-import { HEURISTICS, SEVERITY } from '../shared/metrics.js';
-import { AI_CONFIG, ollamaStatus } from './ai.js';
+import { HEURISTICS, SEVERITY, median } from '../shared/metrics.js';
+import { AI_CONFIG, ollamaChat, ollamaStatus } from './ai.js';
 
 export const WCAG_STATES = ['cumple', 'no cumple', 'no verificado'];
 export const EFFORTS = ['Bajo', 'Medio', 'Alto'];
@@ -29,12 +29,11 @@ export function buildMatrices(bundle, audit = {}) {
     const fs = findings.filter((f) => f.taskId === t.id);
     const rs = results.filter((r) => r.taskId === t.id);
     const ok = rs.filter((r) => r.success).length;
-    const med = (a) => { const s = [...a].sort((x, y) => x - y); const m = Math.floor(s.length / 2); return s.length ? (s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2) : null; };
     return {
       code: t.code, title: t.title, targetSeconds: t.targetSeconds ?? null,
       findings: fs.map((f) => f.code), maxSeverity: fs.length ? Math.max(...fs.map(SEV_RANK)) : 0,
       attempts: rs.length, successRate: rs.length ? Math.round((ok / rs.length) * 1000) / 10 : null,
-      medianSeconds: med(rs.map((r) => r.seconds)), meanErrors: rs.length ? Math.round((rs.reduce((s, r) => s + r.errors, 0) / rs.length) * 100) / 100 : null,
+      medianSeconds: median(rs.map((r) => r.seconds)), meanErrors: rs.length ? Math.round((rs.reduce((s, r) => s + r.errors, 0) / rs.length) * 100) / 100 : null,
     };
   });
 
@@ -218,17 +217,6 @@ export function validateHtml(raw) {
   return { ok: !problems.length, html: h, problems };
 }
 
-async function chatText(messages) {
-  const cfg = AI_CONFIG();
-  const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), cfg.timeoutMs);
-  try {
-    const r = await fetch(`${cfg.url}/api/chat`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model: cfg.model, messages, stream: false, options: { temperature: 0.3, num_ctx: 8192 } }), signal: ctl.signal });
-    if (!r.ok) throw new Error(`Ollama respondió ${r.status}`);
-    return (await r.json())?.message?.content ?? '';
-  } finally { clearTimeout(timer); }
-}
-
 export async function generatePrototype(bundle, audit, { useAI = true } = {}) {
   const log = [];
   const base = ruleInterface(bundle, audit);
@@ -244,7 +232,7 @@ export async function generatePrototype(bundle, audit, { useAI = true } = {}) {
     };
     input = JSON.stringify(ctx, null, 1);
     try {
-      raw = await chatText([{ role: 'system', content: SYSTEM_UI }, { role: 'user', content: `Datos de la evaluación (JSON):\n${input}\n\nGenera la pantalla rediseñada.` }]);
+      raw = await ollamaChat([{ role: 'system', content: SYSTEM_UI }, { role: 'user', content: `Datos de la evaluación (JSON):\n${input}\n\nGenera la pantalla rediseñada.` }], { temperature: 0.3, numCtx: 8192 });
       const v = validateHtml(raw);
       if (v.ok) { html = v.html; source = 'ia'; } else log.push(`Salida del modelo descartada: ${v.problems.join('; ')}. Se usó la plantilla basada en hallazgos.`);
     } catch (e) { log.push(`Error con el modelo: ${e.name === 'AbortError' ? 'tiempo de espera agotado' : e.message}. Se usó la plantilla basada en hallazgos.`); }

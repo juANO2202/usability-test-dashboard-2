@@ -1,15 +1,19 @@
 // Validadores de entrada. Devuelven { value, fields } donde fields es un mapa campo -> mensaje claro.
 import { HEURISTICS } from '../shared/metrics.js';
+import { hasEmail } from '../shared/privacy.js';
 
 const str = (v) => (typeof v === 'string' ? v.trim() : '');
 const int = (v) => (v === '' || v == null ? NaN : Number(v));
 
-export function evaluation(b, { partial = false } = {}) {
+export function evaluation(b) {
   const f = {};
   const v = {};
-  v.name = str(b.name); if (!partial || 'name' in b) { if (v.name.length < 3) f.name = 'Escribe un nombre de al menos 3 caracteres.'; if (v.name.length > 120) f.name = 'El nombre no puede superar 120 caracteres.'; }
+  v.name = str(b.name);
+  if (v.name.length < 3) f.name = 'Escribe un nombre de al menos 3 caracteres.';
+  if (v.name.length > 120) f.name = 'El nombre no puede superar 120 caracteres.';
   v.version = b.version === 'final' ? 'final' : 'inicial';
-  v.objective = str(b.objective); if (!partial || 'objective' in b) if (v.objective.length < 10) f.objective = 'Describe el objetivo en al menos 10 caracteres.';
+  v.objective = str(b.objective);
+  if (v.objective.length < 10) f.objective = 'Describe el objetivo en al menos 10 caracteres.';
   v.scope = str(b.scope);
   v.successCriteria = str(b.successCriteria);
   v.method = str(b.method);
@@ -33,7 +37,7 @@ export function participant(b) {
   if (v.profile.length < 3) f.profile = 'Describe el perfil (por ejemplo, "Estudiante de 5.º semestre").';
   if (!v.experience) f.experience = 'Selecciona el nivel de experiencia.';
   if (!v.consent) f.consent = 'Se requiere el consentimiento informado antes de registrar al participante.';
-  if (/[\w.+-]+@[\w-]+\.[\w.-]+/.test(`${v.profile} ${v.notes}`)) f.profile = 'No escribas correos ni nombres: el registro debe ser anónimo.';
+  if (hasEmail(`${v.profile} ${v.notes}`)) f.profile = 'No escribas correos ni nombres: el registro debe ser anónimo.';
   return { value: v, fields: f };
 }
 
@@ -62,7 +66,7 @@ export function finding(b) {
   const sev = int(b.severity);
   const v = {
     title: str(b.title), description: str(b.description), evidence: str(b.evidence), taskId: str(b.taskId) || null,
-    heuristic: str(b.heuristic), severity: sev, participantIds: Array.isArray(b.participantIds) ? b.participantIds : [],
+    heuristic: str(b.heuristic), severity: sev, participantIds: Array.isArray(b.participantIds) ? b.participantIds.filter((x) => typeof x === 'string') : [],
     status: ['abierto', 'en progreso', 'corregido', 'validado'].includes(b.status) ? b.status : 'abierto',
     improvement: str(b.improvement), reference: str(b.reference), validation: b.validation && b.validation.evaluationId ? { evaluationId: str(b.validation.evaluationId), taskId: str(b.validation.taskId) || null } : null,
   };
@@ -70,7 +74,7 @@ export function finding(b) {
   if (v.description.length < 10) f.description = 'Describe el problema observado (mínimo 10 caracteres).';
   if (!HEURISTICS.includes(v.heuristic)) f.heuristic = 'Selecciona la heurística de Nielsen que se vulnera.';
   if (!Number.isInteger(sev) || sev < 0 || sev > 4) f.severity = 'La severidad va de 0 a 4.';
-  if (/[\w.+-]+@[\w-]+\.[\w.-]+/.test(`${v.description} ${v.evidence}`)) f.description = 'Quita correos o datos personales: la evidencia debe ser anónima.';
+  if (hasEmail(`${v.description} ${v.evidence}`)) f.description = 'Quita correos o datos personales: la evidencia debe ser anónima.';
   if (['corregido', 'validado'].includes(v.status) && v.improvement.length < 5) f.improvement = 'Describe la mejora implementada para marcar el hallazgo como corregido.';
   if (v.status === 'validado' && !v.validation) f.validation = 'Indica la evaluación final que valida la corrección.';
   return { value: v, fields: f };

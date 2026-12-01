@@ -15,7 +15,12 @@ export function load() {
   try {
     cache = { ...EMPTY(), ...JSON.parse(fs.readFileSync(DB_FILE, 'utf8')) };
   } catch (e) {
-    if (e.code !== 'ENOENT') console.error('[db] No se pudo leer la base, se inicia vacía:', e.message);
+    if (e.code !== 'ENOENT') {
+      // Archivo dañado: se conserva una copia antes de empezar vacío, para no perder datos al guardar encima.
+      const backup = `${DB_FILE}.dañado-${Date.now()}`;
+      try { fs.copyFileSync(DB_FILE, backup); } catch { /* sin copia posible */ }
+      console.error(`[db] No se pudo leer la base (${e.message}). Copia en ${backup}; se inicia vacía.`);
+    }
     cache = EMPTY();
   }
   return cache;
@@ -30,6 +35,12 @@ export function replaceAll(data) {
   cache = { ...EMPTY(), ...data };
   save();
 }
+/** Siguiente número de un código (T3, P02, H-04) a partir del mayor existente: no se repite aunque se hayan borrado elementos. */
+export const nextCode = (list, prefix, pad = 2, sep = '') => {
+  const max = list.reduce((m, x) => Math.max(m, Number(String(x.code).replace(/\D+/g, '')) || 0), 0);
+  return `${prefix}${sep}${String(max + 1).padStart(pad, '0')}`;
+};
+const byCode = (a, b) => a.code.localeCompare(b.code, undefined, { numeric: true });
 export const uid = (p = 'id') => `${p}_${crypto.randomBytes(5).toString('hex')}`;
 export const now = () => new Date().toISOString();
 
@@ -41,11 +52,11 @@ export function evaluationBundle(id) {
   const of = (k) => db[k].filter((x) => x.evaluationId === id);
   return {
     evaluation,
-    tasks: of('tasks').sort((a, b) => a.code.localeCompare(b.code)),
-    participants: of('participants').sort((a, b) => a.code.localeCompare(b.code)),
+    tasks: of('tasks').sort(byCode),
+    participants: of('participants').sort(byCode),
     results: of('results'),
     sus: of('sus'),
-    findings: of('findings').sort((a, b) => a.code.localeCompare(b.code)),
+    findings: of('findings').sort(byCode),
     backlog: db.backlogs.find((b) => b.evaluationId === id) || null,
     audit: db.audits.find((a) => a.evaluationId === id) || null,
     prototype: db.prototypes.find((a) => a.evaluationId === id) || null,

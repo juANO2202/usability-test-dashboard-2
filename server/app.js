@@ -2,13 +2,13 @@ import express from 'express';
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { load, save, uid, now, evaluationBundle } from './db.js';
+import { load, save, uid, now, nextCode, evaluationBundle } from './db.js';
 import * as V from './validate.js';
-import { computeStats, priorityOf, round, pctChange, susScore, CATEGORIES } from '../shared/metrics.js';
-import { generateBacklog, ollamaStatus, AI_CONFIG } from './ai.js';
+import { computeStats, round, pctChange, susScore, CATEGORIES } from '../shared/metrics.js';
+import { generateBacklog, ollamaStatus } from './ai.js';
 import { toMarkdown, toPdf } from './exporters.js';
 import { buildMatrices, generatePrototype, validateAudit } from './audit.js';
-import { analyzeHtml, fetchPage, AnalyzeError } from './analyzer.js';
+import { analyzeHtml, fetchPage, validateUrl, AnalyzeError } from './analyzer.js';
 import { createEvaluation, addScreen } from './screens.js';
 import { renderPage, openSession, sessionStatus, closeSession, captureSession } from './browser.js';
 import { seedDemo, removeDemo } from './seed-data.js';
@@ -72,6 +72,9 @@ export function createApp() {
     const id = req.params.id;
     db.evaluations = db.evaluations.filter((e) => e.id !== id);
     for (const k of ['tasks', 'participants', 'results', 'sus', 'findings', 'backlogs', 'audits', 'prototypes']) db[k] = db[k].filter((x) => x.evaluationId !== id);
+    // Referencias que apuntaban a la evaluación borrada: línea base y validaciones de hallazgos de otras evaluaciones.
+    db.evaluations.forEach((e) => { if (e.baselineId === id) e.baselineId = null; });
+    db.findings.forEach((f) => { if (f.validation?.evaluationId === id) { f.validation = null; if (f.status === 'validado') f.status = 'corregido'; } });
     save();
     res.status(204).end();
   });
@@ -81,7 +84,6 @@ export function createApp() {
     if (!e) notFound(res, 'Evaluación');
     return e;
   };
-  const nextCode = (list, prefix, pad = 2, sep = '') => `${prefix}${sep}${String(list.length + 1).padStart(pad, '0')}`;
 
   // ---------- Tareas ----------
   app.post('/api/evaluations/:id/tasks', (req, res) => {
@@ -90,7 +92,7 @@ export function createApp() {
     if (Object.keys(fields).length) return bad(res, fields);
     const db = load();
     const mine = db.tasks.filter((t) => t.evaluationId === e.id);
-    const t = { id: uid('ta'), evaluationId: e.id, code: `T${mine.length + 1}`, ...value };
+    const t = { id: uid('ta'), evaluationId: e.id, code: nextCode(mine, 'T', 1), ...value };
     db.tasks.push(t); save(); res.status(201).json(t);
   });
   app.put('/api/evaluations/:id/tasks/:tid', (req, res) => {
@@ -106,6 +108,7 @@ export function createApp() {
     if (!db.tasks.some((x) => x.id === req.params.tid && x.evaluationId === req.params.id)) return notFound(res, 'Tarea');
     db.tasks = db.tasks.filter((x) => x.id !== req.params.tid);
     db.results = db.results.filter((r) => r.taskId !== req.params.tid);
+    db.findings.forEach((f) => { if (f.taskId === req.params.tid) f.taskId = null; });
     save(); res.status(204).end();
   });
 
@@ -184,7 +187,11 @@ export function createApp() {
   app.delete('/api/evaluations/:id/findings/:fid', (req, res) => {
     const db = load();
     if (!db.findings.some((x) => x.id === req.params.fid && x.evaluationId === req.params.id)) return notFound(res, 'Hallazgo');
-    db.findings = db.findings.filter((x) => x.id !== req.params.fid); save(); res.status(204).end();
+    const gone = db.findings.find((x) => x.id === req.params.fid);
+    db.findings = db.findings.filter((x) => x !== gone);
+    const audit = db.audits.find((a) => a.evaluationId === gone.evaluationId);
+    if (audit?.actions) delete audit.actions[gone.code]; // para que un hallazgo futuro no herede su propuesta
+    save(); res.status(204).end();
   });
 
   // ---------- Dashboard / comparación / trazabilidad ----------
@@ -241,6 +248,7 @@ export function createApp() {
 
   // ---------- Backlog con IA ----------
   const jobs = new Map();
+  const forget = (id) => setTimeout(() => jobs.delete(id), 30 * 60 * 1000).unref(); // evita que el mapa crezca sin límite
   app.post('/api/evaluations/:id/backlog/generate', (req, res) => {
     const b = evaluationBundle(req.params.id);
     if (!b) return notFound(res, 'Evaluación');
@@ -256,7 +264,8 @@ export function createApp() {
         db.backlogs.push(bl); save();
         job.state = 'done';
       })
-      .catch((e) => { job.state = 'error'; job.error = e.message; });
+      .catch((e) => { job.state = 'error'; job.error = e.message; })
+      .finally(() => forget(jobId));
     res.status(202).json({ jobId });
   });
   app.get('/api/jobs/:jid', (req, res) => {
@@ -316,7 +325,9 @@ export function createApp() {
   // ---------- Analizar una página (URL, HTML pegado o navegador) y crear la evaluación ----------
   // Las direcciones locales y el modo navegador solo se aceptan desde el mismo equipo (o con ALLOW_PRIVATE_URLS=true),
   // para que un servidor desplegado no sirva para escanear redes internas ni abrir navegadores.
-  const isLocalRequest = (req) => process.env.ALLOW_PRIVATE_URLS === 'true' || (!req.headers['x-forwarded-for'] && ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress));
+  // Además de la IP de origen se exige un Host local, para que una página externa no pueda usar DNS rebinding contra estas rutas.
+  const LOCAL_HOST = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i;
+  const isLocalRequest = (req) => process.env.ALLOW_PRIVATE_URLS === 'true' || (!req.headers['x-forwarded-for'] && LOCAL_HOST.test(req.headers.host || '') && ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress));
   const needLocal = (req, res) => { if (isLocalRequest(req)) return true; res.status(403).json({ error: 'Esta opción solo está disponible al usar la aplicación en el mismo equipo (o con ALLOW_PRIVATE_URLS=true).' }); return false; };
   const fail = (res, e) => { if (e instanceof AnalyzeError) { res.status(e.status).json({ error: e.message, fields: e.fields }); return true; } return false; };
 
@@ -333,7 +344,7 @@ export function createApp() {
     if (!String(url || '').trim()) { bad(res, { url: 'Escribe la dirección de la página o pega su HTML.' }); return null; }
     try {
       if (render === true) {
-        await fetchPage(String(url).trim(), { allowPrivate: wantsLocal, fetchImpl: async () => new Response('<html></html>', { headers: { 'content-type': 'text/html' } }) }); // valida la URL (protocolo, credenciales, red privada)
+        await validateUrl(String(url).trim(), { allowPrivate: wantsLocal });
         const r = await renderPage(String(url).trim());
         return { html: r.html, finalUrl: r.finalUrl, measures: r.measures, truncated: false, mode: 'browser' };
       }
@@ -367,8 +378,7 @@ export function createApp() {
   app.post('/api/browser/open', wrap(async (req, res) => {
     if (!needLocal(req, res)) return;
     const url = String(req.body?.url || '').trim();
-    try { await fetchPage(url, { allowPrivate: true, fetchImpl: async () => new Response('<html></html>', { headers: { 'content-type': 'text/html' } }) }); } catch (e) { if (fail(res, e)) return; throw e; }
-    try { res.json(await openSession(url)); } catch (e) { if (fail(res, e)) return; throw e; }
+    try { await validateUrl(url, { allowPrivate: true }); res.json(await openSession(url)); } catch (e) { if (fail(res, e)) return; throw e; }
   }));
   app.get('/api/browser/status', wrap(async (req, res) => { if (!needLocal(req, res)) return; res.json(await sessionStatus()); }));
   app.post('/api/browser/close', wrap(async (req, res) => { if (!needLocal(req, res)) return; await closeSession(); res.json({ open: false }); }));

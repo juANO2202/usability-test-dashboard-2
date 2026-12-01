@@ -1,16 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { get, post, useAsync } from '../api.js';
+import { get, post, useAsync, useEvaluations } from '../api.js';
 import { BarChart, ColumnChart, SusGauge, PALETTE } from '../components/charts.jsx';
 import { Button, DemoBadge, Empty, ErrorState, Field, Loading, Notice, SeverityBadge, fmt, fmtTime, useToast } from '../components/ui.jsx';
-import { SEVERITY } from '../../../shared/metrics.js';
-
-export function useEvaluationList() {
-  return useAsync(() => get('/evaluations'), []);
-}
 
 export default function Dashboard() {
-  const list = useEvaluationList();
+  const list = useEvaluations();
   const [params, setParams] = useSearchParams();
   const toast = useToast();
   const [seeding, setSeeding] = useState(false);

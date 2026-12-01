@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { ApiError, del, get, post, useAsync } from '../api.js';
+import { del, post, useEvaluations } from '../api.js';
 import { Button, ConfirmDialog, DemoBadge, Empty, ErrorState, Field, Loading, Notice, StatusBadge, fmt, useToast } from '../components/ui.jsx';
 
 export default function Evaluations() {
-  const list = useAsync(() => get('/evaluations'), []);
+  const list = useEvaluations();
   const [params, setParams] = useSearchParams();
   const showForm = params.get('nueva') === '1';
   const toast = useToast();

@@ -22,17 +22,23 @@ export class AnalyzeError extends Error {
   constructor(message, status = 400, fields) { super(message); this.status = status; this.fields = fields; }
 }
 
-export async function fetchPage(rawUrl, { allowPrivate = process.env.ALLOW_PRIVATE_URLS === 'true', fetchImpl = fetch } = {}) {
+/** Comprueba protocolo, credenciales en la URL y (salvo allowPrivate) que no apunte a una red local o privada. Devuelve la URL ya analizada. */
+export async function validateUrl(rawUrl, { allowPrivate = process.env.ALLOW_PRIVATE_URLS === 'true' } = {}) {
   let url;
-  try { url = new URL(rawUrl); } catch { throw new AnalyzeError('La dirección no es válida. Escribe una URL completa, por ejemplo https://ejemplo.com/login.', 400, { url: 'URL no válida.' }); }
+  try { url = rawUrl instanceof URL ? rawUrl : new URL(rawUrl); } catch { throw new AnalyzeError('La dirección no es válida. Escribe una URL completa, por ejemplo https://ejemplo.com/login.', 400, { url: 'URL no válida.' }); }
+  if (!['http:', 'https:'].includes(url.protocol)) throw new AnalyzeError('Solo se aceptan direcciones http o https.', 400, { url: 'Usa http o https.' });
+  if (url.username || url.password) throw new AnalyzeError('La dirección no debe incluir usuario ni contraseña.', 400, { url: 'Quita las credenciales de la URL.' });
+  if (!allowPrivate) {
+    const host = url.hostname.replace(/^\[|\]$/g, '');
+    const addrs = net.isIP(host) ? [{ address: host }] : await dns.lookup(host, { all: true }).catch(() => { throw new AnalyzeError('No se pudo resolver el nombre del sitio. Revisa la dirección.', 502); });
+    if (host === 'localhost' || addrs.some((a) => isPrivateIp(a.address))) throw new AnalyzeError('Por seguridad no se analizan direcciones locales o de red privada.', 400, { url: 'Dirección no permitida.' });
+  }
+  return url;
+}
+
+export async function fetchPage(rawUrl, { allowPrivate = process.env.ALLOW_PRIVATE_URLS === 'true', fetchImpl = fetch } = {}) {
+  let url = await validateUrl(rawUrl, { allowPrivate });
   for (let hop = 0; hop < 4; hop++) {
-    if (!['http:', 'https:'].includes(url.protocol)) throw new AnalyzeError('Solo se aceptan direcciones http o https.', 400, { url: 'Usa http o https.' });
-    if (url.username || url.password) throw new AnalyzeError('La dirección no debe incluir usuario ni contraseña.', 400, { url: 'Quita las credenciales de la URL.' });
-    if (!allowPrivate) {
-      const host = url.hostname.replace(/^\[|\]$/g, '');
-      const addrs = net.isIP(host) ? [{ address: host }] : await dns.lookup(host, { all: true }).catch(() => { throw new AnalyzeError('No se pudo resolver el nombre del sitio. Revisa la dirección.', 502); });
-      if (host === 'localhost' || addrs.some((a) => isPrivateIp(a.address))) throw new AnalyzeError('Por seguridad no se analizan direcciones locales o de red privada.', 400, { url: 'Dirección no permitida.' });
-    }
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), 12000);
     let res;
@@ -41,7 +47,7 @@ export async function fetchPage(rawUrl, { allowPrivate = process.env.ALLOW_PRIVA
     } catch (e) {
       throw new AnalyzeError(e.name === 'AbortError' ? 'El sitio tardó demasiado en responder (12 s).' : 'No se pudo conectar con el sitio. Verifica la dirección y tu conexión.', 502);
     } finally { clearTimeout(timer); }
-    if (res.status >= 300 && res.status < 400 && res.headers.get('location')) { url = new URL(res.headers.get('location'), url); continue; }
+    if (res.status >= 300 && res.status < 400 && res.headers.get('location')) { url = await validateUrl(new URL(res.headers.get('location'), url), { allowPrivate }); continue; }
     if (!res.ok) throw new AnalyzeError(`El sitio respondió con el código ${res.status}. Si la página exige iniciar sesión, copia su HTML y pégalo en la opción «Pegar HTML».`, 502);
     const type = res.headers.get('content-type') || '';
     if (!/html|xml/i.test(type)) throw new AnalyzeError('La dirección no devuelve una página HTML.', 422, { url: 'No es una página HTML.' });

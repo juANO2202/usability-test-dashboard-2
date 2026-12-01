@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ApiError, download, get, patch, post, useAsync } from '../api.js';
+import { ApiError, download, get, patch, post, useAsync, useEvaluations } from '../api.js';
 import { CATEGORIES } from '../../../shared/metrics.js';
 import { Button, ConfirmDialog, DemoBadge, Empty, ErrorState, Field, Icon, Loading, Notice, PriorityBadge, StatusBadge, useToast } from '../components/ui.jsx';
 
 export default function Backlog() {
   const [params, setParams] = useSearchParams();
   const toast = useToast();
-  const list = useAsync(() => get('/evaluations'), []);
+  const list = useEvaluations();
   const ai = useAsync(() => get('/ai/status'), []);
   const evId = params.get('e') || '';
 

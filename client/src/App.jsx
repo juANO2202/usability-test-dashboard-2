@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { NavLink, Route, Routes, useLocation, Navigate } from 'react-router-dom';
-import { ToastProvider, Icon, Button } from './components/ui.jsx';
+import { ToastProvider, Button } from './components/ui.jsx';
 import Dashboard from './pages/Dashboard.jsx';
 import Evaluations from './pages/Evaluations.jsx';
 import EvaluationDetail from './pages/EvaluationDetail.jsx';

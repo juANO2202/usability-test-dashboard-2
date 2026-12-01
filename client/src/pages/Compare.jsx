@@ -1,11 +1,11 @@
 import { useEffect } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { get, useAsync } from '../api.js';
+import { get, useAsync, useEvaluations } from '../api.js';
 import { BarChart, PALETTE } from '../components/charts.jsx';
 import { DemoBadge, Empty, ErrorState, Field, Icon, Loading, Notice, fmt } from '../components/ui.jsx';
 
 export default function Compare() {
-  const list = useAsync(() => get('/evaluations'), []);
+  const list = useEvaluations();
   const [params, setParams] = useSearchParams();
   const base = params.get('base') || '';
   const target = params.get('target') || '';

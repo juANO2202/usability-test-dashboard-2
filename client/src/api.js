@@ -46,3 +46,6 @@ export function useAsync(fn, deps) {
   useEffect(() => { run(); }, [run]);
   return { ...state, reload: run, setData: (data) => setState((s) => ({ ...s, data })) };
 }
+
+/** Lista de evaluaciones con sus conteos (la usan varias pantallas). */
+export const useEvaluations = () => useAsync(() => get('/evaluations'), []);

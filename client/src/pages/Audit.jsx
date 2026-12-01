@@ -79,7 +79,9 @@ function AuditEditor({ id, audit, improvements, onSaved, onCancel }) {
 export default function Audit({ d }) {
   const id = d.evaluation.id;
   const toast = useToast();
-  const q = useAsync(() => get(`/evaluations/${id}/audit`), [id, d.findings.length]);
+  // Se recarga cuando cambia cualquier hallazgo (no solo su cantidad): las matrices dependen de severidad, tarea y heurística.
+  const sig = d.findings.map((f) => `${f.id}${f.severity}${f.taskId}${f.heuristic}${f.title}`).join('|');
+  const q = useAsync(() => get(`/evaluations/${id}/audit`), [id, sig]);
   const pq = useAsync(() => get(`/evaluations/${id}/prototype`), [id]);
   const [busy, setBusy] = useState(false);
   const [useAI, setUseAI] = useState(true);
@@ -102,7 +104,7 @@ export default function Audit({ d }) {
       {m.expertEvaluation && <Notice tone="info">Esta es una <strong>evaluación heurística de expertos</strong>: no tiene participantes, así que la severidad se asigna por el criterio del evaluador y no hay métricas de éxito ni tiempo. Al registrar sesiones con usuarios, las matrices se completan solas.</Notice>}
 
       <div className="row" style={{ justifyContent: 'space-between' }}>
-        <p className="muted small" style={{ margin: 0 }}>{q.data.audit?.source?.url ? `Fuente: ${q.data.audit.source.url}` : 'Fuente: registro manual'}</p>
+        <p className="muted small" style={{ margin: 0 }}>{(q.data.audit?.screens?.length || 0) > 1 ? `Fuente: ${q.data.audit.screens.length} pantallas analizadas (${q.data.audit.screens.map((u) => u.replace(/^https?:\/\/[^/]+/, '') || '/').join(', ')})` : q.data.audit?.source?.url ? `Fuente: ${q.data.audit.source.url}` : 'Fuente: registro manual'}</p>
         {!editing && <Button icon="edit" onClick={() => setEditing(true)}>Editar auditoría</Button>}
       </div>
       {editing && <AuditEditor id={id} audit={q.data.audit} improvements={m.improvements} onCancel={() => setEditing(false)} onSaved={() => { setEditing(false); q.reload(); }} />}
@@ -166,7 +168,7 @@ export default function Audit({ d }) {
         {!proto ? <Empty title="Aún no hay propuesta">Pulsa «Generar interfaz» para crear la pantalla rediseñada.</Empty> : (
           <div className="stack" style={{ marginTop: 16 }}>
             <p><span className={`badge ${proto.source === 'ia' ? 'good' : 'warn'}`}>{proto.source === 'ia' ? `IA · ${proto.model}` : 'Plantilla basada en hallazgos'}</span> <span className="muted small">Generada {new Date(proto.generatedAt).toLocaleString('es-EC')}</span></p>
-            {proto.log.map((l) => <Notice key={l} tone="warn">{l}</Notice>)}
+            {proto.log.map((l, i) => <Notice key={i} tone="warn">{l}</Notice>)}
             <iframe title="Vista previa de la interfaz propuesta" sandbox="allow-scripts" srcDoc={proto.html} style={{ width: '100%', height: 620, border: '1px solid var(--line)', borderRadius: 12, background: '#fff' }} />
             <div className="table-wrap"><table>
               <thead><tr><th scope="col">Hallazgo</th><th scope="col">Cambio aplicado en la interfaz</th></tr></thead>
