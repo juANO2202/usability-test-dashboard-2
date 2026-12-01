@@ -184,7 +184,7 @@ export function ruleDraft(finding, ctx) {
 export function dataRationale(ctx) {
   const f = ctx.hallazgo;
   const t = ctx.tarea;
-  let s = `El hallazgo ${f.codigo} (severidad ${f.severidad}) afectó a ${f.participantes_afectados} de ${f.participantes_total} participantes`;
+  let s = f.participantes_total ? `El hallazgo ${f.codigo} (severidad ${f.severidad}) afectó a ${f.participantes_afectados} de ${f.participantes_total} participantes` : `El hallazgo ${f.codigo} (severidad ${f.severidad}) se observó en una evaluación heurística de expertos`;
   if (t) s += `; en la tarea ${t.codigo} la tasa de éxito fue ${t.tasa_exito_pct}% y la mediana de tiempo ${t.mediana_segundos} s`;
   return s + '.';
 }
@@ -251,7 +251,7 @@ export async function generateBacklog(bundle, { useAI = true, onProgress = () =>
       priorityScore: p.score,
       aiPriority: draft.aiPriority || null,
       recommendation: draft.recommendation || '',
-      priorityBasis: `severidad ${f.severity} × ${p.affected}/${bundle.participants.length} participantes afectados = ${p.score}`,
+      priorityBasis: bundle.participants.length ? `severidad ${f.severity} × ${p.affected}/${bundle.participants.length} participantes afectados = ${p.score}` : `severidad ${f.severity} (evaluación de expertos, sin participantes) = ${p.score}`,
       category: draft.category,
       story: draft.story,
       tasks: draft.tasks.map((t, i) => ({ code: `T-${String(n).padStart(2, '0')}.${i + 1}`, ...t })),

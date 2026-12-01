@@ -4,18 +4,20 @@ import { ToastProvider, Icon, Button } from './components/ui.jsx';
 import Dashboard from './pages/Dashboard.jsx';
 import Evaluations from './pages/Evaluations.jsx';
 import EvaluationDetail from './pages/EvaluationDetail.jsx';
+import Analyze from './pages/Analyze.jsx';
 import Backlog from './pages/Backlog.jsx';
 import Compare from './pages/Compare.jsx';
 import Traceability from './pages/Traceability.jsx';
 
 const LINKS = [
   ['/', 'Dashboard', true],
+  ['/analizar', 'Analizar página'],
   ['/evaluaciones', 'Evaluaciones'],
   ['/backlog', 'Backlog con IA'],
   ['/comparar', 'Comparar'],
   ['/trazabilidad', 'Trazabilidad'],
 ];
-const TITLES = { '/': 'Dashboard', '/evaluaciones': 'Evaluaciones', '/backlog': 'Backlog con IA', '/comparar': 'Comparar versiones', '/trazabilidad': 'Trazabilidad' };
+const TITLES = { '/': 'Dashboard', '/evaluaciones': 'Evaluaciones', '/analizar': 'Analizar página', '/backlog': 'Backlog con IA', '/comparar': 'Comparar versiones', '/trazabilidad': 'Trazabilidad' };
 
 export default function App() {
   const [open, setOpen] = useState(false);
@@ -44,6 +46,7 @@ export default function App() {
       <main id="contenido" tabIndex={-1} ref={main} style={{ outline: 'none' }}>
         <Routes>
           <Route path="/" element={<Dashboard />} />
+          <Route path="/analizar" element={<Analyze />} />
           <Route path="/evaluaciones" element={<Evaluations />} />
           <Route path="/evaluaciones/:id/*" element={<EvaluationDetail />} />
           <Route path="/backlog" element={<Backlog />} />

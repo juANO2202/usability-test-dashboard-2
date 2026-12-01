@@ -81,6 +81,25 @@ npm test            # 24 pruebas: métricas, API, IA simulada, revisión y expor
 6. **Backlog con IA**: generar borrador → aceptar, editar o descartar → descargar `.md` y PDF.
 7. **Comparar** y **Trazabilidad**: inicial frente a final, y hallazgo → historia → mejora → validación.
 
+## Analizar una página y proponer una interfaz mejorada
+
+1. **Analizar página** (menú superior): pega una URL pública o el HTML de la página. La app la revisa y crea sola la evaluación con tareas, hallazgos (con evidencia), lista WCAG 2.2, esfuerzo y mejora por hallazgo.
+2. Pestaña **Auditoría y propuesta**: cinco matrices (Nielsen × severidad, tareas × resultados, WCAG, Gestalt, impacto × esfuerzo), **Editar auditoría** para completar lo que no se mide solo (contraste, teclado, Gestalt) y **Generar interfaz** con IA local; cada cambio cita el hallazgo que lo origina y, sin IA, se usa una plantilla.
+3. **Backlog con IA** convierte esos hallazgos en historias de usuario, tareas y criterios de aceptación.
+
+Modos de análisis:
+- **Desde una dirección (URL):** páginas públicas. Marca *Renderizar con navegador* para ejecutar el JavaScript (SPA) y medir contraste y tamaño de controles, y *Permitir dirección local* para `localhost` o redes privadas.
+- **Con inicio de sesión (navegador):** *Abrir navegador* muestra una ventana de Chrome; **inicias sesión tú** (la app no escribe ni guarda contraseñas, y la sesión vive solo mientras la ventana está abierta). *Capturar pantallas* despliega el menú, recorre los enlaces del mismo sitio (solo navegación, sin pulsar botones ni enviar formularios) y analiza cada pantalla en **una sola evaluación**. Los datos de las tablas se reemplazan por «[dato]» antes de analizar.
+- **Pegar HTML:** respaldo (`copy(document.documentElement.outerHTML)` en la consola).
+
+**Añadir a una evaluación existente:** en *Destino del análisis* elige una evaluación y cada pantalla nueva se suma a ella; los hallazgos repetidos se agrupan con la evidencia de cada pantalla y en la lista WCAG «no cumple» nunca se pierde.
+
+Seguridad: la renderización, las direcciones locales y la ventana de navegador solo se aceptan desde el mismo equipo (conexión desde localhost). En un servidor remoto o Docker se rechazan (403) salvo `ALLOW_PRIVATE_URLS=true`. Requiere Google Chrome o Microsoft Edge instalado (se usa `playwright-core`, sin descargar otro navegador).
+
+Límites: sin navegador el análisis es estático. El recorrido con teclado y los principios de Gestalt quedan «no verificados» para la revisión manual. Es una evaluación de expertos: no inventa participantes ni métricas.
+
+`npm run seed:autosolucion` carga además el ejemplo real del login de AutoSolución (medido con el navegador, sin credenciales).
+
 ## Estructura del repositorio
 
 ```

@@ -7,7 +7,7 @@ import crypto from 'node:crypto';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const DB_FILE = process.env.UTD_DB_FILE || path.join(__dirname, '..', 'data', 'db.json');
 
-const EMPTY = () => ({ evaluations: [], tasks: [], participants: [], results: [], sus: [], findings: [], backlogs: [], meta: { createdAt: new Date().toISOString() } });
+const EMPTY = () => ({ evaluations: [], tasks: [], participants: [], results: [], sus: [], findings: [], backlogs: [], audits: [], prototypes: [], meta: { createdAt: new Date().toISOString() } });
 
 let cache = null;
 export function load() {
@@ -47,5 +47,7 @@ export function evaluationBundle(id) {
     sus: of('sus'),
     findings: of('findings').sort((a, b) => a.code.localeCompare(b.code)),
     backlog: db.backlogs.find((b) => b.evaluationId === id) || null,
+    audit: db.audits.find((a) => a.evaluationId === id) || null,
+    prototype: db.prototypes.find((a) => a.evaluationId === id) || null,
   };
 }

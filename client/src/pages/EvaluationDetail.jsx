@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, NavLink, Navigate, Route, Routes, useParams } from 'react-router-dom';
 import { ApiError, del, get, post, put, useAsync } from '../api.js';
 import { Button, ConfirmDialog, DemoBadge, Empty, ErrorState, Field, Icon, Loading, Notice, SeverityBadge, StatusBadge, fmt, fmtTime, useToast } from '../components/ui.jsx';
+import Audit from './Audit.jsx';
 import { HEURISTICS, SEVERITY, SUS_QUESTIONS, susGrade, susScore } from '../../../shared/metrics.js';
 
 export default function EvaluationDetail() {
@@ -10,7 +11,7 @@ export default function EvaluationDetail() {
   if (q.loading && !q.data) return <Loading />;
   if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
   const d = q.data;
-  const tabs = [['plan', 'Plan'], ['tareas', `Tareas (${d.tasks.length})`], ['participantes', `Participantes (${d.participants.length})`], ['registro', 'Registro'], ['sus', 'SUS'], ['hallazgos', `Hallazgos (${d.findings.length})`]];
+  const tabs = [['plan', 'Plan'], ['tareas', `Tareas (${d.tasks.length})`], ['participantes', `Participantes (${d.participants.length})`], ['registro', 'Registro'], ['sus', 'SUS'], ['hallazgos', `Hallazgos (${d.findings.length})`], ['auditoria', 'Auditoría y propuesta']];
   return (
     <>
       <div className="page-head">
@@ -31,6 +32,7 @@ export default function EvaluationDetail() {
         <Route path="registro" element={<Register d={d} reload={q.reload} />} />
         <Route path="sus" element={<Sus d={d} reload={q.reload} />} />
         <Route path="hallazgos" element={<Findings d={d} reload={q.reload} />} />
+        <Route path="auditoria" element={<Audit d={d} />} />
       </Routes>
     </>
   );

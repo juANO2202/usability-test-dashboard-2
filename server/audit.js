@@ -1,0 +1,253 @@
+// Auditoría de una interfaz externa: matrices de evaluación + propuesta de interfaz generada con IA.
+//
+// Métodos usados (los mismos del curso, ver docs/04 y docs/05):
+//  - Evaluación heurística de Nielsen (10 heurísticas) con severidad 0–4.
+//  - Matriz Tareas × resultados (éxito, tiempo, errores) cuando hay participantes; si no, solo hallazgos por tarea.
+//  - Lista de verificación WCAG 2.2 (criterios observables) y principios de Gestalt.
+//  - Matriz Impacto × Esfuerzo para priorizar mejoras.
+// La propuesta de interfaz NO inventa cambios: cada mejora aplicada cita el hallazgo que la origina.
+import { HEURISTICS, SEVERITY } from '../shared/metrics.js';
+import { AI_CONFIG, ollamaStatus } from './ai.js';
+
+export const WCAG_STATES = ['cumple', 'no cumple', 'no verificado'];
+export const EFFORTS = ['Bajo', 'Medio', 'Alto'];
+
+const impactOf = (sev) => (sev >= 3 ? 'Alto' : sev === 2 ? 'Medio' : 'Bajo');
+const SEV_RANK = (f) => f.severity;
+
+export function buildMatrices(bundle, audit = {}) {
+  const { findings, tasks, results, participants } = bundle;
+  const actions = audit.actions || {};
+
+  const heuristics = HEURISTICS.map((h) => {
+    const fs = findings.filter((f) => f.heuristic === h);
+    const bySeverity = [1, 2, 3, 4].map((s) => fs.filter((f) => f.severity === s).length);
+    return { heuristic: h, bySeverity, total: fs.length, max: fs.length ? Math.max(...fs.map((f) => f.severity)) : 0, codes: fs.map((f) => f.code) };
+  });
+
+  const tasksMatrix = tasks.map((t) => {
+    const fs = findings.filter((f) => f.taskId === t.id);
+    const rs = results.filter((r) => r.taskId === t.id);
+    const ok = rs.filter((r) => r.success).length;
+    const med = (a) => { const s = [...a].sort((x, y) => x - y); const m = Math.floor(s.length / 2); return s.length ? (s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2) : null; };
+    return {
+      code: t.code, title: t.title, targetSeconds: t.targetSeconds ?? null,
+      findings: fs.map((f) => f.code), maxSeverity: fs.length ? Math.max(...fs.map(SEV_RANK)) : 0,
+      attempts: rs.length, successRate: rs.length ? Math.round((ok / rs.length) * 1000) / 10 : null,
+      medianSeconds: med(rs.map((r) => r.seconds)), meanErrors: rs.length ? Math.round((rs.reduce((s, r) => s + r.errors, 0) / rs.length) * 100) / 100 : null,
+    };
+  });
+
+  const improvements = findings.filter((f) => f.severity > 0).map((f) => {
+    const a = actions[f.code] || {};
+    const effort = EFFORTS.includes(a.effort) ? a.effort : null;
+    return { code: f.code, title: f.title, heuristic: f.heuristic, severity: f.severity, severityLabel: SEVERITY[f.severity], impact: impactOf(f.severity), effort, proposal: a.proposal || '', quickWin: !!effort && effort === 'Bajo' && f.severity >= 2 };
+  }).sort((a, b) => b.severity - a.severity || EFFORTS.indexOf(a.effort ?? 'Alto') - EFFORTS.indexOf(b.effort ?? 'Alto'));
+
+  const grid = ['Alto', 'Medio', 'Bajo'].map((impact) => ({ impact, cells: EFFORTS.map((effort) => ({ effort, codes: improvements.filter((i) => i.impact === impact && i.effort === effort).map((i) => i.code) })) }));
+
+  const summarize = (list = []) => {
+    const c = Object.fromEntries(WCAG_STATES.map((s) => [s, list.filter((x) => x.status === s).length]));
+    const judged = c.cumple + c['no cumple'];
+    return { ...c, total: list.length, compliancePct: judged ? Math.round((c.cumple / judged) * 100) : null };
+  };
+
+  return {
+    expertEvaluation: participants.length === 0,
+    heuristics, tasks: tasksMatrix, improvements, priorityGrid: grid,
+    wcag: { items: audit.wcag || [], summary: summarize(audit.wcag) },
+    gestalt: { items: audit.gestalt || [], summary: summarize(audit.gestalt) },
+  };
+}
+
+export function validateAudit(b = {}) {
+  const f = {};
+  const list = (key, extra) => {
+    const arr = Array.isArray(b[key]) ? b[key] : [];
+    const out = arr.map((x) => ({ ...extra(x), status: WCAG_STATES.includes(x.status) ? x.status : 'no verificado', note: String(x.note || '').trim().slice(0, 400) }));
+    if (out.some((x) => !(x.criterion || x.principle))) f[key] = 'Cada elemento necesita un nombre.';
+    return out;
+  };
+  const wcag = list('wcag', (x) => ({ criterion: String(x.criterion || '').trim().slice(0, 120), level: ['A', 'AA', 'AAA'].includes(x.level) ? x.level : 'AA' }));
+  const gestalt = list('gestalt', (x) => ({ principle: String(x.principle || '').trim().slice(0, 120) }));
+  const actions = {};
+  for (const [code, a] of Object.entries(b.actions || {})) {
+    if (!/^H-\d{2,3}$/.test(code)) continue;
+    actions[code] = { effort: EFFORTS.includes(a?.effort) ? a.effort : null, proposal: String(a?.proposal || '').trim().slice(0, 500) };
+  }
+  return { value: { wcag, gestalt, actions, screens: Array.isArray(b.screens) ? b.screens.map((s) => String(s).slice(0, 200)).slice(0, 20) : [] }, fields: f };
+}
+
+// ---------- Propuesta de interfaz ----------
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const pick = (bundle, keys, h) => bundle.findings.filter((f) => f.severity > 0 && (keys.includes(f.key) || (!f.key && h && f.heuristic.startsWith(h + ' '))));
+const codesOf = (fs) => fs.map((f) => f.code);
+
+/** Pantalla de inicio de sesión mejorada, construida solo con los hallazgos registrados (respaldo sin IA). */
+export function ruleInterface(bundle, audit = null) {
+  if (audit?.snapshot && audit.snapshot.pageType !== 'login') return genericInterface(bundle, audit.snapshot);
+  const ev = bundle.evaluation;
+  const changes = [];
+  const add = (fs, text) => { if (fs.length) changes.push({ findings: codesOf(fs), change: text }); return fs.length > 0; };
+  const f3 = pick(bundle, ['sin-recuperacion'], 'H3'), f10 = pick(bundle, ['sin-ayuda-cuenta'], 'H10'), f8 = pick(bundle, ['boton-compite'], 'H8'), f4 = pick(bundle, ['contraste'], 'H4'), f7 = pick(bundle, ['sin-recordar'], 'H7');
+  const f5 = pick(bundle, ['validacion-en-linea'], 'H5'), f9 = pick(bundle, [], 'H9'), f1 = pick(bundle, ['sin-estado'], 'H1');
+  const forgot = add(f3, 'Enlace «¿Olvidaste tu contraseña?» junto al campo de contraseña.');
+  const help = add(f10, 'Texto de ayuda con la forma de obtener una cuenta y el contacto del taller.');
+  const install = add(f8, 'Botón «Instalar aplicación» pasa a estilo secundario (contorno) para no competir con la acción principal.');
+  const contrast = add(f4, 'Placeholders y textos de ayuda con contraste de al menos 4,5:1 (WCAG 1.4.3).');
+  const remember = add(f7, 'Casilla «Mantener sesión iniciada en este equipo».');
+  const inline = add([...f5, ...f9], 'Validación en línea con mensaje que dice qué falta y cómo corregirlo, vinculado al campo con aria-describedby.');
+  const live = add(f1, 'Estado «Verificando…» anunciado con aria-live al enviar el formulario.');
+  const name = esc(ev.name.replace(/^.*?—\s*/, '') || 'Sistema');
+
+  const html = `<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Iniciar sesión · ${name}</title>
+<style>
+:root{--azul:#175a91;--texto:#14212b;--suave:#4a5a66;--borde:#8a99a6;--error:#a31515;--fondo:#eef2f4}
+*{box-sizing:border-box}body{margin:0;font:16px/1.5 system-ui,Segoe UI,sans-serif;background:var(--fondo);color:var(--texto);min-height:100vh;display:grid;place-items:center;padding:16px}
+main{width:100%;max-width:420px;background:#fff;border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,.1);padding:28px}
+h1{font-size:1.4rem;margin:0 0 4px;color:var(--azul)}p.lead{margin:0 0 20px;color:var(--suave)}
+label{display:block;font-weight:600;margin:14px 0 4px}
+input[type=email],input[type=password],input[type=text]{width:100%;min-height:46px;padding:10px 12px;border:1px solid var(--borde);border-radius:8px;font:inherit}
+input::placeholder{color:#59666f}
+input:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid #f5a300;outline-offset:2px}
+.err{color:var(--error);font-size:.9rem;margin:4px 0 0;min-height:1.2em}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:10px;font-size:.95rem}
+a{color:var(--azul)}
+.primary{width:100%;min-height:48px;margin-top:18px;border:0;border-radius:8px;background:var(--azul);color:#fff;font-weight:600;font-size:1rem;font-family:inherit;cursor:pointer}
+.secondary{min-height:40px;padding:0 16px;border:2px solid var(--azul);border-radius:8px;background:#fff;color:var(--azul);font-weight:600;font-size:.9rem;font-family:inherit;cursor:pointer}
+.aside{margin-top:22px;padding-top:16px;border-top:1px solid #dde3e8;text-align:center;font-size:.9rem;color:var(--suave)}
+.aside .secondary{margin-top:10px}
+</style></head>
+<body><main>
+<h1>Iniciar sesión</h1><p class="lead">${name}</p>
+<form id="f" novalidate>
+<label for="correo">Correo electrónico</label>
+<input id="correo" type="email" autocomplete="username" placeholder="correo@ejemplo.com"${inline ? ' aria-describedby="e1"' : ''}>
+<p class="err" id="e1" ${inline ? '' : 'hidden'}></p>
+<label for="clave">Contraseña</label>
+<input id="clave" type="password" autocomplete="current-password" placeholder="Tu contraseña"${inline ? ' aria-describedby="e2"' : ''}>
+<p class="err" id="e2" ${inline ? '' : 'hidden'}></p>
+<div class="row">${remember ? '<label style="margin:0;font-weight:400"><input type="checkbox"> Mantener sesión iniciada</label>' : '<span></span>'}${forgot ? '<a href="#recuperar">¿Olvidaste tu contraseña?</a>' : ''}</div>
+<button class="primary" type="submit">Iniciar sesión</button>
+<p role="status" aria-live="polite" id="estado" class="err" style="color:var(--suave)"></p>
+</form>
+${help ? '<p class="aside">¿No tienes cuenta? Solicítala en el taller o escribe a <a href="#contacto">soporte del taller</a>.</p>' : ''}
+<div class="${help ? '' : 'aside'}" style="text-align:center">${install ? '<button class="secondary" type="button">Instalar aplicación</button>' : '<button class="primary" type="button" style="width:auto;padding:0 16px;min-height:38px;margin-top:18px">Instalar aplicación</button>'}</div>
+</main>
+<script>
+document.getElementById('f').addEventListener('submit',function(e){e.preventDefault();
+var c=document.getElementById('correo'),p=document.getElementById('clave'),e1=document.getElementById('e1'),e2=document.getElementById('e2'),s=document.getElementById('estado');var bad=false;
+e1.textContent='';e2.textContent='';
+if(!c.value||c.value.indexOf('@')<1){e1.textContent=c.value?'Escribe un correo completo, por ejemplo nombre@dominio.com.':'Escribe tu correo electrónico.';bad=true}
+if(!p.value){e2.textContent='Escribe tu contraseña.';bad=true}
+if(bad){(e1.textContent?c:p).focus();s.textContent='';return}
+s.textContent='Verificando tus datos…'});
+</script>
+</body></html>`;
+  return { html, changes, usedContrast: contrast, usedLive: live };
+}
+
+const AUTOC = { email: 'email', password: 'current-password', tel: 'tel', name: 'name', username: 'username' };
+/** Página genérica rediseñada a partir de la captura (snapshot) de la original; aplica solo lo que los hallazgos piden. */
+export function genericInterface(bundle, snap) {
+  const changes = [];
+  const add = (keys, text) => { const fs = pick(bundle, keys); if (fs.length) changes.push({ findings: codesOf(fs), change: text }); return fs.length > 0; };
+  add(['sin-lang'], 'Idioma declarado con <html lang="es">.');
+  add(['sin-titulo'], 'Título de página descriptivo en <title> y <h1>.');
+  add(['sin-viewport', 'zoom-bloqueado'], 'Meta viewport adaptable que permite ampliar el texto.');
+  add(['sin-h1'], 'Un solo <h1> y jerarquía de encabezados sin saltos.');
+  add(['sin-main'], 'Región <main> y enlace «Saltar al contenido».');
+  add(['sin-etiquetas'], 'Cada campo con <label> visible asociada.');
+  add(['sin-autocomplete'], 'Atributos autocomplete en los campos que lo admiten.');
+  add(['controles-sin-nombre'], 'Todos los botones y enlaces con texto visible.');
+  add(['imagenes-sin-alt'], 'La propuesta no depende de imágenes sin alternativa.');
+  add(['sin-estado'], 'Región role="status" para anunciar el resultado del envío.');
+  add(['sin-ayuda'], 'Texto de ayuda con ejemplo de formato junto a cada campo.');
+  add(['foco-positivo'], 'Orden de tabulación natural, sin tabindex positivos.');
+  const title = esc(snap.title || bundle.evaluation.name);
+  const h1 = esc(snap.headings?.[0] || snap.title || 'Pantalla');
+  const fields = (snap.fields || []).map((f, i) => {
+    const label = esc((f.label || f.name || `Campo ${i + 1}`).replace(/^./, (c) => c.toUpperCase()));
+    const type = ['email', 'password', 'tel', 'number', 'date', 'url'].includes(f.type) ? f.type : 'text';
+    const ac = AUTOC[type] || AUTOC[f.name] || '';
+    const tag = f.type === 'textarea' ? `<textarea id="c${i}" rows="4"${ac ? ` autocomplete="${ac}"` : ''} aria-describedby="a${i}"></textarea>` : f.type === 'select' ? `<select id="c${i}" aria-describedby="a${i}"><option value="">Selecciona…</option></select>` : `<input id="c${i}" type="${type}"${ac ? ` autocomplete="${ac}"` : ''} aria-describedby="a${i}">`;
+    return `<label for="c${i}">${label}</label>${tag}<p class="ayuda" id="a${i}">${type === 'email' ? 'Ejemplo: nombre@dominio.com' : type === 'tel' ? 'Solo números, con código de área' : 'Escribe el dato completo.'}</p>`;
+  }).join('\n');
+  const btn = esc((snap.buttons || [])[0] || 'Enviar');
+  const nav = (snap.links || []).length ? `<nav aria-label="Enlaces de la página"><ul>${snap.links.map((l) => `<li><a href="#">${esc(l)}</a></li>`).join('')}</ul></nav>` : '';
+  const html = `<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${title}</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:16px/1.55 system-ui,Segoe UI,sans-serif;color:#14212b;background:#eef2f4}
+.skip{position:absolute;left:-999px;top:8px;background:#fff;padding:8px 12px;border-radius:6px}.skip:focus{left:8px;z-index:9}
+main{max-width:640px;margin:32px auto;background:#fff;padding:28px;border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,.1)}
+h1{margin:0 0 16px;font-size:1.5rem;color:#175a91}label{display:block;font-weight:600;margin-top:16px}
+input,select,textarea{width:100%;min-height:46px;padding:10px 12px;border:1px solid #8a99a6;border-radius:8px;font:inherit}
+.ayuda{margin:4px 0 0;color:#4a5a66;font-size:.9rem}
+button{margin-top:22px;min-height:48px;padding:0 24px;border:0;border-radius:8px;background:#175a91;color:#fff;font:inherit;font-weight:600;cursor:pointer}
+:focus-visible{outline:3px solid #f5a300;outline-offset:2px}a{color:#175a91}nav ul{padding-left:20px}
+</style></head>
+<body><a class="skip" href="#main">Saltar al contenido</a>
+<main id="main"><h1>${h1}</h1>
+${fields ? `<form novalidate>\n${fields}\n<button type="submit">${btn}</button>\n<p role="status" aria-live="polite" class="ayuda"></p>\n</form>` : '<p>Contenido principal de la pantalla.</p>'}
+${nav}</main></body></html>`;
+  return { html, changes };
+}
+
+const SYSTEM_UI = `Eres un diseñador de interfaces y experto en usabilidad y accesibilidad (WCAG 2.2, heurísticas de Nielsen, Gestalt).
+Recibes los hallazgos reales de una evaluación de usabilidad y la pantalla original. Debes devolver UNA sola página HTML completa, autocontenida y en español, que corrija esos hallazgos.
+Reglas estrictas:
+- Solo HTML y CSS dentro de <style>. Sin JavaScript, sin <script>, sin atributos on*, sin recursos externos ni URLs http(s), sin imágenes.
+- Etiquetas <label> asociadas a cada campo, contraste mínimo 4,5:1, objetivos táctiles de al menos 44 px, foco visible, lang="es".
+- Mantén la misma finalidad de la pantalla; no agregues funciones que ningún hallazgo justifique.
+- Responde únicamente con el HTML, sin explicaciones ni bloques de código.`;
+
+export function validateHtml(raw) {
+  let h = String(raw || '').trim().replace(/^```(?:html)?\s*/i, '').replace(/```\s*$/, '').trim();
+  const problems = [];
+  if (!/<!doctype html>/i.test(h) && !/<html[\s>]/i.test(h)) problems.push('no es un documento HTML');
+  if (!/<form[\s>]/i.test(h)) problems.push('sin formulario');
+  if (!/<label[\s>]/i.test(h)) problems.push('sin etiquetas label');
+  if (/<script[\s>]/i.test(h)) problems.push('contiene script');
+  if (/\son\w+\s*=/i.test(h)) problems.push('contiene atributos on*');
+  if (/https?:\/\//i.test(h)) problems.push('contiene URLs externas');
+  if (h.length < 400 || h.length > 30000) problems.push('longitud fuera de rango');
+  return { ok: !problems.length, html: h, problems };
+}
+
+async function chatText(messages) {
+  const cfg = AI_CONFIG();
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), cfg.timeoutMs);
+  try {
+    const r = await fetch(`${cfg.url}/api/chat`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model: cfg.model, messages, stream: false, options: { temperature: 0.3, num_ctx: 8192 } }), signal: ctl.signal });
+    if (!r.ok) throw new Error(`Ollama respondió ${r.status}`);
+    return (await r.json())?.message?.content ?? '';
+  } finally { clearTimeout(timer); }
+}
+
+export async function generatePrototype(bundle, audit, { useAI = true } = {}) {
+  const log = [];
+  const base = ruleInterface(bundle, audit);
+  const st = useAI ? await ollamaStatus() : { available: false, error: 'IA desactivada por el usuario' };
+  let html = base.html, source = 'reglas', raw = null, input = null;
+  if (useAI && st.available && st.modelInstalled) {
+    const ctx = {
+      pantalla: bundle.evaluation.scope || bundle.evaluation.name,
+      hallazgos: bundle.findings.filter((f) => f.severity > 0).map((f) => ({ codigo: f.code, titulo: f.title, descripcion: f.description, heuristica: f.heuristic, severidad: f.severity, mejora_propuesta: audit?.actions?.[f.code]?.proposal || '' })),
+      criterios_wcag_que_fallan: (audit?.wcag || []).filter((w) => w.status === 'no cumple').map((w) => `${w.criterion}: ${w.note}`),
+      pantalla_original: audit?.snapshot || null,
+      pantalla_base_html: base.html.replace(/<style>[\s\S]*<\/style>/, '<style>/* … */</style>').slice(0, 2500),
+    };
+    input = JSON.stringify(ctx, null, 1);
+    try {
+      raw = await chatText([{ role: 'system', content: SYSTEM_UI }, { role: 'user', content: `Datos de la evaluación (JSON):\n${input}\n\nGenera la pantalla rediseñada.` }]);
+      const v = validateHtml(raw);
+      if (v.ok) { html = v.html; source = 'ia'; } else log.push(`Salida del modelo descartada: ${v.problems.join('; ')}. Se usó la plantilla basada en hallazgos.`);
+    } catch (e) { log.push(`Error con el modelo: ${e.name === 'AbortError' ? 'tiempo de espera agotado' : e.message}. Se usó la plantilla basada en hallazgos.`); }
+  } else if (useAI) log.push(`IA no disponible (${st.error || `modelo ${AI_CONFIG().model} no instalado`}); se usó la plantilla basada en hallazgos.`);
+  return { evaluationId: bundle.evaluation.id, generatedAt: new Date().toISOString(), source, model: source === 'ia' ? AI_CONFIG().model : null, html, changes: base.changes, log, evidence: { systemPrompt: SYSTEM_UI, input, response: raw } };
+}

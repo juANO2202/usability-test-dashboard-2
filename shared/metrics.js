@@ -117,9 +117,10 @@ export function computeStats({ tasks = [], participants = [], results = [], sus 
 /** Prioridad explicable: severidad (1–4) × proporción de participantes afectados. */
 export function priorityOf(finding, participantCount) {
   const affected = (finding.participantIds || []).length;
-  const ratio = participantCount ? Math.min(1, affected / participantCount) : 0;
+  // Sin participantes (evaluación heurística de expertos) el hallazgo cuenta como observado por completo.
+  const ratio = participantCount ? Math.min(1, affected / participantCount) : 1;
   const score = round(finding.severity * ratio, 2);
-  const level = finding.severity >= 4 || score >= 2 ? 'Alta' : score >= 1 ? 'Media' : 'Baja';
+  const level = participantCount === 0 ? (finding.severity >= 3 ? 'Alta' : finding.severity === 2 ? 'Media' : 'Baja') : finding.severity >= 4 || score >= 2 ? 'Alta' : score >= 1 ? 'Media' : 'Baja';
   return { score, level, affected, ratio: round(ratio, 2) };
 }
 

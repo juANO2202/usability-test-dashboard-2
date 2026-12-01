@@ -7,6 +7,10 @@ import * as V from './validate.js';
 import { computeStats, priorityOf, round, pctChange, susScore, CATEGORIES } from '../shared/metrics.js';
 import { generateBacklog, ollamaStatus, AI_CONFIG } from './ai.js';
 import { toMarkdown, toPdf } from './exporters.js';
+import { buildMatrices, generatePrototype, validateAudit } from './audit.js';
+import { analyzeHtml, fetchPage, AnalyzeError } from './analyzer.js';
+import { createEvaluation, addScreen } from './screens.js';
+import { renderPage, openSession, sessionStatus, closeSession, captureSession } from './browser.js';
 import { seedDemo, removeDemo } from './seed-data.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -14,7 +18,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export function createApp() {
   const app = express();
   app.disable('x-powered-by');
-  app.use(express.json({ limit: '1mb' }));
+  app.use(express.json({ limit: '3mb' }));
   app.use((req, res, next) => {
     res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY' });
     next();
@@ -67,7 +71,7 @@ export function createApp() {
     if (!db.evaluations.some((e) => e.id === req.params.id)) return notFound(res, 'Evaluación');
     const id = req.params.id;
     db.evaluations = db.evaluations.filter((e) => e.id !== id);
-    for (const k of ['tasks', 'participants', 'results', 'sus', 'findings', 'backlogs']) db[k] = db[k].filter((x) => x.evaluationId !== id);
+    for (const k of ['tasks', 'participants', 'results', 'sus', 'findings', 'backlogs', 'audits', 'prototypes']) db[k] = db[k].filter((x) => x.evaluationId !== id);
     save();
     res.status(204).end();
   });
@@ -308,6 +312,128 @@ export function createApp() {
     res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': `attachment; filename="sprint-backlog-${safeName(b)}.pdf"` });
     res.send(buf);
   }));
+
+  // ---------- Analizar una página (URL, HTML pegado o navegador) y crear la evaluación ----------
+  // Las direcciones locales y el modo navegador solo se aceptan desde el mismo equipo (o con ALLOW_PRIVATE_URLS=true),
+  // para que un servidor desplegado no sirva para escanear redes internas ni abrir navegadores.
+  const isLocalRequest = (req) => process.env.ALLOW_PRIVATE_URLS === 'true' || (!req.headers['x-forwarded-for'] && ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress));
+  const needLocal = (req, res) => { if (isLocalRequest(req)) return true; res.status(403).json({ error: 'Esta opción solo está disponible al usar la aplicación en el mismo equipo (o con ALLOW_PRIVATE_URLS=true).' }); return false; };
+  const fail = (res, e) => { if (e instanceof AnalyzeError) { res.status(e.status).json({ error: e.message, fields: e.fields }); return true; } return false; };
+
+  /** Obtiene {html, finalUrl, measures, truncated} según el modo pedido. */
+  const loadSource = async (req, res) => {
+    const { url, html, render, allowLocal } = req.body || {};
+    const wantsLocal = allowLocal === true;
+    if ((wantsLocal || render === true) && !needLocal(req, res)) return null;
+    const src = typeof html === 'string' ? html.trim() : '';
+    if (src) {
+      if (src.length < 30 || !/<[a-z][\s\S]*>/i.test(src)) { bad(res, { html: 'El texto pegado no parece HTML.' }); return null; }
+      return { html: src, finalUrl: String(url || '').trim() || null, measures: null, truncated: false, mode: 'html' };
+    }
+    if (!String(url || '').trim()) { bad(res, { url: 'Escribe la dirección de la página o pega su HTML.' }); return null; }
+    try {
+      if (render === true) {
+        await fetchPage(String(url).trim(), { allowPrivate: wantsLocal, fetchImpl: async () => new Response('<html></html>', { headers: { 'content-type': 'text/html' } }) }); // valida la URL (protocolo, credenciales, red privada)
+        const r = await renderPage(String(url).trim());
+        return { html: r.html, finalUrl: r.finalUrl, measures: r.measures, truncated: false, mode: 'browser' };
+      }
+      const p = await fetchPage(String(url).trim(), { allowPrivate: wantsLocal || undefined });
+      return { ...p, measures: null, mode: 'url' };
+    } catch (e) { if (fail(res, e)) return null; throw e; }
+  };
+
+  app.post('/api/analyze', wrap(async (req, res) => {
+    const s = await loadSource(req, res); if (!s) return;
+    const a = analyzeHtml(s.html, { url: s.finalUrl, measures: s.measures });
+    const db = load();
+    const { ev, findings } = createEvaluation(db, a, { url: s.finalUrl, name: req.body?.name, mode: s.mode, truncated: s.truncated });
+    save();
+    res.status(201).json({ evaluationId: ev.id, name: ev.name, pageType: a.pageType, findings, warnings: [...a.warnings, ...(s.truncated ? ['La página superó 2 MB y se analizó solo el inicio.'] : [])], stats: a.stats });
+  }));
+
+  // Añade una pantalla (URL, HTML pegado o navegador) a una evaluación que ya existe.
+  app.post('/api/evaluations/:id/screens', wrap(async (req, res) => {
+    const e = needEval(req, res); if (!e) return;
+    const s = await loadSource(req, res); if (!s) return;
+    const a = analyzeHtml(s.html, { url: s.finalUrl, measures: s.measures });
+    const db = load();
+    let r;
+    try { r = addScreen(db, e.id, a, s.finalUrl); } catch (x) { if (x.status) return res.status(x.status).json({ error: x.message }); throw x; }
+    save();
+    res.status(201).json({ evaluationId: e.id, ...r, warnings: a.warnings });
+  }));
+
+  // ---------- Navegador con ventana visible (pantallas con login) ----------
+  app.post('/api/browser/open', wrap(async (req, res) => {
+    if (!needLocal(req, res)) return;
+    const url = String(req.body?.url || '').trim();
+    try { await fetchPage(url, { allowPrivate: true, fetchImpl: async () => new Response('<html></html>', { headers: { 'content-type': 'text/html' } }) }); } catch (e) { if (fail(res, e)) return; throw e; }
+    try { res.json(await openSession(url)); } catch (e) { if (fail(res, e)) return; throw e; }
+  }));
+  app.get('/api/browser/status', wrap(async (req, res) => { if (!needLocal(req, res)) return; res.json(await sessionStatus()); }));
+  app.post('/api/browser/close', wrap(async (req, res) => { if (!needLocal(req, res)) return; await closeSession(); res.json({ open: false }); }));
+  // Recorre la sesión abierta y crea UNA evaluación con todas las pantallas (o las añade a la evaluación indicada).
+  app.post('/api/browser/capture', wrap(async (req, res) => {
+    if (!needLocal(req, res)) return;
+    const { name, evaluationId, onlyCurrent } = req.body || {};
+    const max = Math.min(Math.max(Number(req.body?.maxScreens) || 12, 1), 30);
+    if (evaluationId && !load().evaluations.some((x) => x.id === evaluationId)) return notFound(res, 'Evaluación');
+    let screens;
+    try { screens = await captureSession({ maxScreens: max, onlyCurrent: onlyCurrent === true }); } catch (e) { if (fail(res, e)) return; throw e; }
+    const db = load();
+    let evId = evaluationId, added = 0, merged = 0, evName = '';
+    const todo = [...screens];
+    if (!evId) {
+      const f = todo.shift();
+      const a0 = analyzeHtml(f.html, { url: f.url, measures: f.measures });
+      const r0 = createEvaluation(db, a0, { url: f.url, name, mode: 'browser' });
+      evId = r0.ev.id; evName = r0.ev.name; added = r0.findings;
+    } else evName = db.evaluations.find((x) => x.id === evId).name;
+    for (const sc of todo) {
+      const r = addScreen(db, evId, analyzeHtml(sc.html, { url: sc.url, measures: sc.measures }), sc.url);
+      added += r.added; merged += r.merged;
+    }
+    save();
+    res.status(201).json({ evaluationId: evId, name: evName, screens: screens.map((s) => new URL(s.url).pathname), findingsAdded: added, findingsMerged: merged });
+  }));
+
+  // ---------- Auditoría de interfaz (matrices) y propuesta de interfaz con IA ----------
+  app.get('/api/evaluations/:id/audit', (req, res) => {
+    const b = evaluationBundle(req.params.id);
+    if (!b) return notFound(res, 'Evaluación');
+    res.json({ audit: b.audit, matrices: buildMatrices(b, b.audit || {}) });
+  });
+  app.put('/api/evaluations/:id/audit', (req, res) => {
+    const e = needEval(req, res); if (!e) return;
+    const { value, fields } = validateAudit(req.body || {});
+    if (Object.keys(fields).length) return bad(res, fields);
+    const db = load();
+    const prev = db.audits.find((a) => a.evaluationId === e.id) || {};
+    db.audits = db.audits.filter((a) => a.evaluationId !== e.id);
+    db.audits.push({ evaluationId: e.id, snapshot: prev.snapshot, source: prev.source, ...value, updatedAt: now() });
+    save();
+    res.json(buildMatrices(evaluationBundle(e.id), db.audits.at(-1)));
+  });
+  app.post('/api/evaluations/:id/prototype/generate', wrap(async (req, res) => {
+    const b = evaluationBundle(req.params.id);
+    if (!b) return notFound(res, 'Evaluación');
+    if (!b.findings.some((f) => f.severity > 0)) return res.status(422).json({ error: 'Registra al menos un hallazgo con severidad mayor que 0 antes de generar la interfaz.' });
+    const p = await generatePrototype(b, b.audit, { useAI: req.body?.useAI !== false });
+    const db = load();
+    db.prototypes = db.prototypes.filter((x) => x.evaluationId !== b.evaluation.id);
+    db.prototypes.push(p); save();
+    res.status(201).json(p);
+  }));
+  app.get('/api/evaluations/:id/prototype', (req, res) => {
+    const e = needEval(req, res); if (!e) return;
+    res.json(load().prototypes.find((x) => x.evaluationId === e.id) || null);
+  });
+  app.get('/api/evaluations/:id/prototype.html', (req, res) => {
+    const p = load().prototypes.find((x) => x.evaluationId === req.params.id);
+    if (!p) return notFound(res, 'Propuesta de interfaz');
+    res.set({ 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'", 'Content-Disposition': 'attachment; filename="propuesta-interfaz.html"' });
+    res.send(p.html);
+  });
 
   // ---------- Datos de demostración ----------
   app.post('/api/demo/seed', (req, res) => { res.status(201).json(seedDemo()); });
