@@ -19,6 +19,7 @@ export default function Analyze() {
   const [render, setRender] = useState(false);
   const [local, setLocal] = useState(false);
   const [maxScreens, setMaxScreens] = useState(12);
+  const [onlyCurrent, setOnlyCurrent] = useState(false);
   const [win, setWin] = useState({ open: false });
 
   const fail = (x, fallback) => setErr({ message: x instanceof ApiError ? x.message : fallback, fields: x.fields || {} });
@@ -44,8 +45,8 @@ export default function Analyze() {
   const capture = async () => {
     reset();
     try {
-      const r = await post('/browser/capture', { name, evaluationId: target || undefined, maxScreens: Number(maxScreens) || 12 });
-      toast(`Se analizaron ${r.screens.length} pantallas en una sola evaluación.`);
+      const r = await post('/browser/capture', { name, evaluationId: target || undefined, maxScreens: Number(maxScreens) || 12, onlyCurrent });
+      toast(r.screens.length === 1 ? `Se analizó la pantalla ${r.screens[0]}.` : `Se analizaron ${r.screens.length} pantallas en una sola evaluación.`);
       setWin({ open: false });
       nav(`/evaluaciones/${r.evaluationId}/auditoria`);
     } catch (x) { fail(x, 'No se pudo capturar las pantallas.'); } finally { setBusy(false); }
@@ -96,7 +97,8 @@ export default function Analyze() {
           {mode === 'browser' && (
             <div className="stack" style={{ margin: '8px 0' }}>
               <Notice tone="info">1) Pulsa «Abrir navegador». 2) <strong>Inicia sesión tú mismo</strong> en la ventana que aparece: la aplicación no escribe ni guarda contraseñas. 3) Pulsa «Capturar pantallas»: se recorren los enlaces del mismo sitio (solo se navega; no se pulsan botones ni se envían formularios) y cada pantalla se analiza en una sola evaluación. Los datos de las tablas se reemplazan por «[dato]» antes de analizar.</Notice>
-              <Field label="Máximo de pantallas">{(p) => <input {...p} type="number" min={1} max={30} value={maxScreens} onChange={(e) => setMaxScreens(e.target.value)} />}</Field>
+              <label><input type="checkbox" checked={onlyCurrent} onChange={(e) => setOnlyCurrent(e.target.checked)} /> Solo la pantalla que tengo abierta en la ventana (ideal para generar la propuesta de interfaz de <em>una</em> pantalla: antes de capturar, navega en esa ventana hasta la pantalla que quieres)</label>
+              {!onlyCurrent && <Field label="Máximo de pantallas">{(p) => <input {...p} type="number" min={1} max={30} value={maxScreens} onChange={(e) => setMaxScreens(e.target.value)} />}</Field>}
               <div className="row">
                 <Button onClick={openWin} loading={busy && !win.open}>{win.open ? 'Reabrir navegador' : 'Abrir navegador'}</Button>
                 <Button variant="primary" icon="spark" onClick={capture} disabled={!win.open} loading={busy && win.open}>Capturar pantallas</Button>
