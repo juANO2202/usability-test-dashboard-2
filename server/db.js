@@ -15,7 +15,13 @@ export function load() {
   try {
     cache = { ...EMPTY(), ...JSON.parse(fs.readFileSync(DB_FILE, 'utf8')) };
   } catch (e) {
-    if (e.code !== 'ENOENT') console.error('[db] No se pudo leer la base, se inicia vacía:', e.message);
+    if (e.code !== 'ENOENT') {
+      // Archivo ilegible: se conserva una copia antes de iniciar vacío, para que el próximo
+      // guardado no destruya los datos originales.
+      const backup = `${DB_FILE}.corrupt-${Date.now()}`;
+      try { fs.copyFileSync(DB_FILE, backup); console.error(`[db] No se pudo leer la base (${e.message}). Copia conservada en ${backup}; se inicia vacía.`); }
+      catch { console.error('[db] No se pudo leer la base ni respaldarla, se inicia vacía:', e.message); }
+    }
     cache = EMPTY();
   }
   return cache;
