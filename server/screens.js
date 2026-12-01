@@ -20,7 +20,7 @@ export function mergeWcag(base = [], add = [], where = '') {
   return out;
 }
 
-const compact = (a, url) => ({ url, pageType: a.pageType, stats: a.stats, measured: !!a.measured, keys: a.findings.map((f) => f.key) });
+const compact = (a, url) => ({ url, pageType: a.pageType, stats: a.stats, measured: !!a.measured, keys: a.findings.map((f) => f.key), snapshot: a.snapshot });
 
 function newFinding(ev, tasks, f, n, where) {
   return { id: uid('fi'), evaluationId: ev.id, code: `H-${String(n).padStart(2, '0')}`, key: f.key, title: f.title, description: f.description, evidence: where ? `${where}: ${f.evidence}` : f.evidence,

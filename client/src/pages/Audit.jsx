@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ApiError, download, get, post, put, useAsync } from '../api.js';
 import { Button, Empty, ErrorState, Icon, Loading, Notice, useToast } from '../components/ui.jsx';
 
+const shortUrl = (u) => String(u).replace(/^https?:\/\/[^/]+/, '') || '/';
 const SEV_TONE = { 0: 'neutral', 1: 'neutral', 2: 'ok', 3: 'warn', 4: 'bad' };
 const STATE_TONE = { cumple: 'good', 'no cumple': 'bad', 'no verificado': 'neutral' };
 const STATE_ICON = { cumple: 'check', 'no cumple': 'x', 'no verificado': 'info' };
@@ -82,7 +83,10 @@ export default function Audit({ d }) {
   // Se recarga cuando cambia cualquier hallazgo (no solo su cantidad): las matrices dependen de severidad, tarea y heurística.
   const sig = d.findings.map((f) => `${f.id}${f.severity}${f.taskId}${f.heuristic}${f.title}`).join('|');
   const q = useAsync(() => get(`/evaluations/${id}/audit`), [id, sig]);
-  const pq = useAsync(() => get(`/evaluations/${id}/prototype`), [id]);
+  const [screen, setScreen] = useState(''); // pantalla de la propuesta ('' = la primera)
+  const [progress, setProgress] = useState('');
+  const pq = useAsync(() => get(`/evaluations/${id}/prototype${screen ? `?screen=${encodeURIComponent(screen)}` : ''}`), [id, screen]);
+  const lst = useAsync(() => get(`/evaluations/${id}/prototypes`), [id]);
   const [busy, setBusy] = useState(false);
   const [useAI, setUseAI] = useState(true);
   const [full, setFull] = useState(false);
@@ -91,11 +95,24 @@ export default function Audit({ d }) {
   if (q.loading) return <Loading />;
   if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
   const m = q.data.matrices;
-  const proto = pq.data;
+  const proto = pq.loading ? null : pq.data;
 
+  const screens = q.data.audit?.screens || [];
+  const done = new Set((lst.data || []).map((x) => x.screen));
+  const current = screen || screens[0] || '';
+  const generateAll = async () => {
+    setBusy(true); let ok = 0; const skipped = [];
+    for (let i = 0; i < screens.length; i++) {
+      setProgress(`Generando ${i + 1} de ${screens.length}: ${shortUrl(screens[i])}`);
+      try { await post(`/evaluations/${id}/prototype/generate`, { useAI, full, screen: screens[i] }); ok++; } catch (e) { skipped.push(shortUrl(screens[i])); }
+    }
+    setProgress(''); await Promise.all([lst.reload(), pq.reload()]);
+    toast(`Propuestas generadas: ${ok} de ${screens.length}.${skipped.length ? ` Sin hallazgos que corregir: ${skipped.join(', ')}.` : ''}`);
+    setBusy(false);
+  };
   const generate = async () => {
     setBusy(true);
-    try { const p = await post(`/evaluations/${id}/prototype/generate`, { useAI, full }); pq.setData(p); toast(p.source === 'ia' ? (p.mode === 'textos' ? 'Interfaz generada: estructura por hallazgos y textos redactados por la IA.' : 'Interfaz generada con IA.') : 'Interfaz generada con plantilla basada en los hallazgos.'); }
+    try { const p = await post(`/evaluations/${id}/prototype/generate`, { useAI, full, screen: current }); lst.reload(); pq.setData(p); toast(p.source === 'ia' ? (p.mode === 'textos' ? 'Interfaz generada: estructura por hallazgos y textos redactados por la IA.' : 'Interfaz generada con IA.') : 'Interfaz generada con plantilla basada en los hallazgos.'); }
     catch (e) { toast(e instanceof ApiError ? e.message : 'No se pudo generar la interfaz.', 'error'); }
     finally { setBusy(false); }
   };
@@ -160,12 +177,23 @@ export default function Audit({ d }) {
       <section className="card" aria-labelledby="mp">
         <h2 id="mp">Propuesta de interfaz generada con IA</h2>
         <p className="muted">Parte de los hallazgos y de los criterios WCAG que fallan. Cada cambio aplicado cita el hallazgo que lo origina. La vista previa corre aislada (sin acceso a la aplicación).</p>
+        {screens.length > 1 && (
+          <div className="row" style={{ margin: '12px 0' }}>
+            <label className="row small" style={{ gap: 8 }}>Pantalla:
+              <select value={current} onChange={(e) => setScreen(e.target.value)} aria-label="Pantalla de la propuesta">
+                {screens.map((u) => <option key={u} value={u}>{shortUrl(u)}{done.has(u) ? ' ✓' : ''}</option>)}
+              </select>
+            </label>
+            <Button icon="spark" disabled={busy} onClick={generateAll}>Generar las {screens.length} pantallas</Button>
+            {progress && <span className="muted small" role="status">{progress}</span>}
+          </div>
+        )}
         <div className="row">
           <Button variant="primary" icon="spark" loading={busy} onClick={generate}>{proto ? 'Regenerar interfaz' : 'Generar interfaz'}</Button>
           <label className="row small" style={{ gap: 6 }}><input type="checkbox" checked={useAI} onChange={(e) => setUseAI(e.target.checked)} /> Usar IA local (Ollama); si no está disponible se usa plantilla</label>
           <label className="row small" style={{ gap: 6 }} title="La IA escribe toda la página: varios minutos en un equipo sin GPU y el resultado suele ser peor que la plantilla."><input type="checkbox" checked={full && useAI} disabled={!useAI} onChange={(e) => setFull(e.target.checked)} /> Rediseño completo con IA (lento)</label>
           {busy && <span className="muted small" role="status">{full && useAI ? 'La IA escribe toda la página: puede tardar varios minutos…' : 'Generando (unos segundos)…'}</span>}
-          {proto && <Button icon="download" onClick={() => download(`/evaluations/${id}/prototype.html`, 'propuesta-interfaz.html').catch((e) => toast(e.message, 'error'))}>Descargar HTML</Button>}
+          {proto && <Button icon="download" onClick={() => download(`/evaluations/${id}/prototype.html${current ? `?screen=${encodeURIComponent(current)}` : ''}`, 'propuesta-interfaz.html').catch((e) => toast(e.message, 'error'))}>Descargar HTML</Button>}
         </div>
         {!proto ? <Empty title="Aún no hay propuesta">Pulsa «Generar interfaz» para crear la pantalla rediseñada.</Empty> : (
           <div className="stack" style={{ marginTop: 16 }}>

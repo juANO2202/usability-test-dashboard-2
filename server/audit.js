@@ -91,7 +91,7 @@ const jsStr = (s) => JSON.stringify(String(s)).replace(/</g, '\\u003c'); // cade
 
 /** copy: textos opcionales (los redacta la IA); lo que falte o sea inválido usa DEFAULT_COPY. La estructura nunca cambia. */
 export function ruleInterface(bundle, audit = null, copy = {}) {
-  if (audit?.snapshot && audit.snapshot.pageType !== 'login') return genericInterface(bundle, audit.snapshot);
+  if (audit?.snapshot && audit.snapshot.pageType !== 'login') return genericInterface(bundle, audit.snapshot, copy);
   const T = { ...DEFAULT_COPY, ...copy };
   const ev = bundle.evaluation;
   const changes = [];
@@ -168,7 +168,9 @@ button{margin-top:22px;min-height:48px;padding:0 24px;border:0;border-radius:8px
 
 const AUTOC = { email: 'email', password: 'current-password', tel: 'tel', name: 'name', username: 'username' };
 /** Página genérica rediseñada a partir de la captura (snapshot) de la original; aplica solo lo que los hallazgos piden. */
-export function genericInterface(bundle, snap) {
+export const DEFAULT_GENERIC_COPY = { intro: '', ayudaCampo: 'Escribe el dato completo.' };
+export function genericInterface(bundle, snap, copy = {}) {
+  const G = { ...DEFAULT_GENERIC_COPY, ...copy };
   const changes = [];
   const add = (keys, text) => { const fs = pick(bundle, keys); if (fs.length) changes.push({ findings: codesOf(fs), change: text }); return fs.length > 0; };
   add(['sin-lang'], 'Idioma declarado con <html lang="es">.');
@@ -190,7 +192,7 @@ export function genericInterface(bundle, snap) {
     const type = ['email', 'password', 'tel', 'number', 'date', 'url'].includes(f.type) ? f.type : 'text';
     const ac = AUTOC[type] || AUTOC[f.name] || '';
     const tag = f.type === 'textarea' ? `<textarea id="c${i}" rows="4"${ac ? ` autocomplete="${ac}"` : ''} aria-describedby="a${i}"></textarea>` : f.type === 'select' ? `<select id="c${i}" aria-describedby="a${i}"><option value="">Selecciona…</option></select>` : `<input id="c${i}" type="${type}"${ac ? ` autocomplete="${ac}"` : ''} aria-describedby="a${i}">`;
-    return `<label for="c${i}">${label}</label>${tag}<p class="ayuda" id="a${i}">${type === 'email' ? 'Ejemplo: nombre@dominio.com' : type === 'tel' ? 'Solo números, con código de área' : 'Escribe el dato completo.'}</p>`;
+    return `<label for="c${i}">${label}</label>${tag}<p class="ayuda" id="a${i}">${type === 'email' ? 'Ejemplo: nombre@dominio.com' : type === 'tel' ? 'Solo números, con código de área' : esc(G.ayudaCampo)}</p>`;
   }).join('\n');
   const btn = esc((snap.buttons || [])[0] || 'Enviar');
   const nav = (snap.links || []).length ? `<nav aria-label="Enlaces de la página"><ul>${snap.links.map((l) => `<li><a href="#">${esc(l)}</a></li>`).join('')}</ul></nav>` : '';
@@ -202,6 +204,7 @@ ${BASE_CSS}
 </style></head>
 <body><a class="skip" href="#main">Saltar al contenido</a>
 <main id="main"><h1>${h1}</h1>
+${G.intro ? `<p>${esc(G.intro)}</p>` : ''}
 ${fields ? `<form novalidate>\n${fields}\n<button type="submit">${btn}</button>\n<p role="status" aria-live="polite" class="ayuda"></p>\n</form>` : '<p>Contenido principal de la pantalla.</p>'}
 ${nav}</main></body></html>`;
   return { html, changes };
@@ -239,11 +242,14 @@ export function validateHtml(raw) {
 const SYSTEM_COPY = `Eres redactor UX en español. Recibes los hallazgos de una pantalla de inicio de sesión y devuelves SOLO un JSON con los textos de la pantalla corregida.
 Reglas: frases cortas y claras (máximo 110 caracteres), sin HTML, sin enlaces, sin correos ni teléfonos, sin cifras, sin inventar datos de contacto ni funciones.
 Formato: {"lead":"subtítulo breve de la pantalla","ayuda":"frase que explica cómo obtener una cuenta y termina en 'o escribe a'","errCorreoVacio":"...","errCorreoFormato":"...","errClave":"...","verificando":"mensaje de estado al enviar"}`;
+const SYSTEM_COPY_GENERIC = `Eres redactor UX en español. Recibes la descripción de una pantalla de un sistema y los hallazgos que se le encontraron, y devuelves SOLO un JSON con dos textos para la pantalla corregida.
+Reglas: frases cortas y claras (máximo 110 caracteres), sin HTML, sin enlaces, sin correos ni teléfonos, sin cifras, sin inventar funciones ni datos.
+Formato: {"intro":"una frase que explica para qué sirve la pantalla","ayudaCampo":"una frase de ayuda común para los campos, por ejemplo cómo escribir el dato completo"}`;
 
 /** Acepta solo textos cortos, sin etiquetas ni URLs; lo demás se descarta y queda el texto por defecto. */
-export function validateCopy(parsed) {
+export function validateCopy(parsed, keys = Object.keys(DEFAULT_COPY)) {
   const out = {}, problems = [];
-  for (const k of Object.keys(DEFAULT_COPY)) {
+  for (const k of keys) {
     const v = parsed?.[k];
     if (v == null || v === '') continue;
     if (typeof v !== 'string' || v.trim().length < 4 || v.length > 140 || /[<>@]|\d|https?:|www\./i.test(v) || (k === 'ayuda' && !/cuenta/i.test(v))) { problems.push(k); continue; }
@@ -252,23 +258,38 @@ export function validateCopy(parsed) {
   return { copy: out, problems };
 }
 
+/** Pantalla (de las capturadas) a la que se refiere una propuesta: su captura y solo los hallazgos que le corresponden. */
+export function screenView(bundle, audit, screen) {
+  const screens = audit?.screens || [];
+  const first = screens[0] || null;
+  const want = screen || first;
+  const entry = (audit?.source?.screens || []).find((s) => s.url === want) || null;
+  const snapshot = entry?.snapshot || (want === first ? audit?.snapshot : null) || null;
+  const findings = entry ? bundle.findings.filter((f) => !f.key || entry.keys.includes(f.key)) : bundle.findings;
+  return { screen: want, bundle: { ...bundle, findings }, audit: audit ? { ...audit, snapshot } : audit };
+}
+
 /**
- * Propuesta de interfaz. Por defecto es RÁPIDA: la estructura sale de la plantilla basada en los hallazgos (instantánea)
- * y la IA solo redacta los textos (unos segundos). Con full: true la IA escribe toda la página (varios minutos en CPU).
+ * Propuesta de interfaz de UNA pantalla. Por defecto es RÁPIDA: la estructura sale de la plantilla basada en los hallazgos
+ * (instantánea) y la IA solo redacta unos textos (segundos). Con full: true la IA escribe toda la página (varios minutos en CPU).
  */
-export async function generatePrototype(bundle, audit, { useAI = true, full = false } = {}) {
+export async function generatePrototype(bundle, audit, { useAI = true, full = false, screen = '' } = {}) {
+  const view = screenView(bundle, audit, screen);
+  bundle = view.bundle; audit = view.audit;
   const log = [];
   const st = useAI ? await ollamaStatus() : { available: false, error: 'IA desactivada por el usuario' };
   const aiUp = useAI && st.available && st.modelInstalled;
+  const generic = !!audit?.snapshot && audit.snapshot.pageType !== 'login';
   let base = ruleInterface(bundle, audit);
   let html = base.html, source = 'reglas', mode = 'plantilla', raw = null, input = null, system = null;
   const findings = bundle.findings.filter((f) => f.severity > 0).map((f) => ({ codigo: f.code, titulo: f.title, mejora_propuesta: audit?.actions?.[f.code]?.proposal || '' }));
   if (aiUp && !full) {
-    system = SYSTEM_COPY;
-    input = JSON.stringify({ pantalla: bundle.evaluation.scope || bundle.evaluation.name, hallazgos: findings });
+    system = generic ? SYSTEM_COPY_GENERIC : SYSTEM_COPY;
+    const snap = audit?.snapshot;
+    input = JSON.stringify({ pantalla: generic ? { titulo: snap.headings?.[0] || snap.title, campos: (snap.fields || []).map((f) => f.label).filter(Boolean), botones: snap.buttons } : (bundle.evaluation.scope || bundle.evaluation.name), hallazgos: findings });
     try {
       raw = await ollamaChat([{ role: 'system', content: system }, { role: 'user', content: input }], { json: true, temperature: 0.3, numCtx: 2048, numPredict: 260, timeoutMs: 90000 });
-      const v = validateCopy(JSON.parse(raw));
+      const v = validateCopy(JSON.parse(raw), generic ? Object.keys(DEFAULT_GENERIC_COPY) : undefined);
       if (Object.keys(v.copy).length) { base = ruleInterface(bundle, audit, v.copy); html = base.html; source = 'ia'; mode = 'textos'; }
       else log.push('La IA no devolvió textos válidos; se usaron los textos de la plantilla.');
       if (v.problems.length) log.push(`Textos de la IA descartados por no cumplir las reglas: ${v.problems.join(', ')}.`);
@@ -289,5 +310,5 @@ export async function generatePrototype(bundle, audit, { useAI = true, full = fa
       if (v.ok) { html = withBaseStyles(v.html); source = 'ia'; mode = 'completo'; } else log.push(`Salida del modelo descartada: ${v.problems.join('; ')}. Se usó la plantilla basada en hallazgos.`);
     } catch (e) { log.push(`Error con el modelo: ${e.name === 'AbortError' ? 'tiempo de espera agotado' : e.message}. Se usó la plantilla basada en hallazgos.`); }
   } else if (useAI) log.push(`IA no disponible (${st.error || `modelo ${AI_CONFIG().model} no instalado`}); se usó la plantilla basada en hallazgos.`);
-  return { evaluationId: bundle.evaluation.id, generatedAt: new Date().toISOString(), source, mode, model: source === 'ia' ? AI_CONFIG().model : null, html, changes: base.changes, log, evidence: { systemPrompt: system || SYSTEM_COPY, input, response: raw } };
+  return { evaluationId: bundle.evaluation.id, screen: view.screen, generatedAt: new Date().toISOString(), source, mode, model: source === 'ia' ? AI_CONFIG().model : null, html, changes: base.changes, log, evidence: { systemPrompt: system || SYSTEM_COPY, input, response: raw } };
 }

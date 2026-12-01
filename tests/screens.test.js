@@ -71,3 +71,40 @@ test('API: direcciones locales y modo navegador solo desde el mismo equipo', asy
     assert.equal((await post('/analyze', { url: 'http://localhost:3000' })).status, 400);
   } finally { server.close(); }
 });
+
+const FORM = `<!doctype html><html><head><title>Servicios</title></head><body><h2>Registro de servicios</h2><form><input placeholder="Placa"><input type="email" placeholder="Correo"><button>Guardar</button></form></body></html>`;
+
+test('API: una propuesta distinta por cada pantalla de la evaluación, sin mezclar hallazgos', async () => {
+  const server = createApp().listen(0);
+  const base = `http://127.0.0.1:${server.address().port}/api`;
+  const post = (p, body) => fetch(`${base}${p}`, { method: 'POST', headers: json, body: JSON.stringify(body) });
+  try {
+    const first = await (await post('/analyze', { html: PAGE, url: 'https://app.test/clientes', name: 'TEST propuestas por pantalla' })).json();
+    const id = first.evaluationId;
+    await post(`/evaluations/${id}/screens`, { html: FORM, url: 'https://app.test/servicios' });
+    const audit = (await (await fetch(`${base}/evaluations/${id}/audit`)).json()).audit;
+    assert.deepEqual(audit.screens, ['https://app.test/clientes', 'https://app.test/servicios']);
+    assert.ok(audit.source.screens.every((s) => s.snapshot), 'cada pantalla guarda su captura');
+
+    const gen = (screen) => post(`/evaluations/${id}/prototype/generate`, { useAI: false, screen });
+    const a = await (await gen('https://app.test/clientes')).json();
+    const b = await (await gen('https://app.test/servicios')).json();
+    assert.notEqual(a.html, b.html);
+    assert.match(b.html, /Registro de servicios/, 'la segunda parte de SU captura');
+    assert.match(a.html, /Clientes/);
+    assert.equal(b.screen, 'https://app.test/servicios');
+    const only = (p) => p.changes.flatMap((c) => c.findings).join();
+    assert.ok(only(a) !== only(b), 'cada propuesta cita solo los hallazgos de su pantalla');
+
+    const list = await (await fetch(`${base}/evaluations/${id}/prototypes`)).json();
+    assert.deepEqual(list.map((x) => x.screen).sort(), ['https://app.test/clientes', 'https://app.test/servicios']);
+    const got = await (await fetch(`${base}/evaluations/${id}/prototype?screen=${encodeURIComponent('https://app.test/servicios')}`)).json();
+    assert.equal(got.screen, 'https://app.test/servicios');
+    assert.equal((await fetch(`${base}/evaluations/${id}/prototype.html?screen=${encodeURIComponent('https://app.test/servicios')}`)).status, 200);
+    assert.equal((await gen('https://otra.test/x')).status, 400, 'pantalla que no pertenece a la evaluación');
+    // regenerar reemplaza, no duplica
+    await gen('https://app.test/servicios');
+    assert.equal((await (await fetch(`${base}/evaluations/${id}/prototypes`)).json()).length, 2);
+    await fetch(`${base}/evaluations/${id}`, { method: 'DELETE' });
+  } finally { server.close(); }
+});

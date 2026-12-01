@@ -7,7 +7,7 @@ import * as V from './validate.js';
 import { computeStats, round, pctChange, susScore, CATEGORIES } from '../shared/metrics.js';
 import { generateBacklog, ollamaStatus } from './ai.js';
 import { toMarkdown, toPdf } from './exporters.js';
-import { buildMatrices, generatePrototype, validateAudit } from './audit.js';
+import { buildMatrices, generatePrototype, screenView, validateAudit } from './audit.js';
 import { analyzeHtml, fetchPage, validateUrl, AnalyzeError } from './analyzer.js';
 import { createEvaluation, addScreen } from './screens.js';
 import { renderPage, openSession, sessionStatus, closeSession, captureSession } from './browser.js';
@@ -427,22 +427,44 @@ export function createApp() {
     save();
     res.json(buildMatrices(evaluationBundle(e.id), db.audits.at(-1)));
   });
+  // Una propuesta por pantalla capturada. «screen» es una de audit.screens; vacío = la primera.
+  const protoOf = (db, evId, screen) => {
+    const audit = db.audits.find((a) => a.evaluationId === evId);
+    const first = audit?.screens?.[0] || null;
+    const want = screen || first;
+    return db.prototypes.find((p) => p.evaluationId === evId && (p.screen || first) === want) || null;
+  };
+  const screenOf = (req, res, b) => {
+    const screen = String(req.body?.screen ?? req.query.screen ?? '');
+    if (screen && !(b?.audit?.screens || []).includes(screen)) { bad(res, { screen: 'Esa pantalla no pertenece a la evaluación.' }); return null; }
+    return screen;
+  };
   app.post('/api/evaluations/:id/prototype/generate', wrap(async (req, res) => {
     const b = evaluationBundle(req.params.id);
     if (!b) return notFound(res, 'Evaluación');
-    if (!b.findings.some((f) => f.severity > 0)) return res.status(422).json({ error: 'Registra al menos un hallazgo con severidad mayor que 0 antes de generar la interfaz.' });
-    const p = await generatePrototype(b, b.audit, { useAI: req.body?.useAI !== false, full: req.body?.full === true });
+    const screen = screenOf(req, res, b); if (screen === null) return;
+    const view = screenView(b, b.audit, screen);
+    if (!view.bundle.findings.some((f) => f.severity > 0)) return res.status(422).json({ error: 'Esta pantalla no tiene hallazgos con severidad mayor que 0: no hay nada que corregir en ella.' });
+    const p = await generatePrototype(b, b.audit, { useAI: req.body?.useAI !== false, full: req.body?.full === true, screen });
     const db = load();
-    db.prototypes = db.prototypes.filter((x) => x.evaluationId !== b.evaluation.id);
+    const old = protoOf(db, b.evaluation.id, screen);
+    db.prototypes = db.prototypes.filter((x) => x !== old);
     db.prototypes.push(p); save();
     res.status(201).json(p);
   }));
   app.get('/api/evaluations/:id/prototype', (req, res) => {
     const e = needEval(req, res); if (!e) return;
-    res.json(load().prototypes.find((x) => x.evaluationId === e.id) || null);
+    res.json(protoOf(load(), e.id, String(req.query.screen || '')));
+  });
+  // Qué pantallas ya tienen propuesta (para marcarlas en la lista).
+  app.get('/api/evaluations/:id/prototypes', (req, res) => {
+    const e = needEval(req, res); if (!e) return;
+    const db = load();
+    const first = db.audits.find((a) => a.evaluationId === e.id)?.screens?.[0] || null;
+    res.json(db.prototypes.filter((p) => p.evaluationId === e.id).map((p) => ({ screen: p.screen || first, source: p.source, mode: p.mode, generatedAt: p.generatedAt })));
   });
   app.get('/api/evaluations/:id/prototype.html', (req, res) => {
-    const p = load().prototypes.find((x) => x.evaluationId === req.params.id);
+    const p = protoOf(load(), req.params.id, String(req.query.screen || ''));
     if (!p) return notFound(res, 'Propuesta de interfaz');
     res.set({ 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'", 'Content-Disposition': 'attachment; filename="propuesta-interfaz.html"' });
     res.send(p.html);
