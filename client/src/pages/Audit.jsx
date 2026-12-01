@@ -1,7 +1,22 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ApiError, download, get, post, put, useAsync } from '../api.js';
 import { Button, Empty, ErrorState, Icon, Loading, Notice, useToast } from '../components/ui.jsx';
 
+// Une una opción del menú de la propuesta («Usuarios», «Agenda») con la pantalla capturada que le corresponde.
+const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]+/g, ' ').trim();
+const toks = (s) => norm(s).split(/\s+/).filter(Boolean);
+function bestScreen(label, screens, entries = []) {
+  const lt = new Set(toks(label));
+  let best = null, top = 0;
+  for (const u of screens) {
+    const path = String(u).replace(/^https?:\/\/[^/]+/, '').split('/').filter(Boolean).pop() || '';
+    const h1 = entries.find((e) => e.url === u)?.snapshot?.headings?.[0];
+    const pt = toks(path.replace(/[-_]/g, ' '));
+    const score = norm(label) === norm(path.replace(/[-_]/g, ' ')) || (h1 && norm(label) === norm(h1)) ? 100 : pt.length && pt.every((t) => lt.has(t)) ? 50 + pt.length : 0;
+    if (score > top) { top = score; best = u; }
+  }
+  return best;
+}
 const shortUrl = (u) => String(u).replace(/^https?:\/\/[^/]+/, '') || '/';
 const SEV_TONE = { 0: 'neutral', 1: 'neutral', 2: 'ok', 3: 'warn', 4: 'bad' };
 const STATE_TONE = { cumple: 'good', 'no cumple': 'bad', 'no verificado': 'neutral' };
@@ -86,6 +101,14 @@ export default function Audit({ d }) {
   const [screen, setScreen] = useState(''); // pantalla de la propuesta ('' = la primera)
   const [progress, setProgress] = useState('');
   const [summary, setSummary] = useState(null);
+  const nav = useRef(null);
+  // El menú de la vista previa avisa con un mensaje; aquí se cambia a la pantalla pedida (solo se acepta lo que viene del marco).
+  const frame = useRef(null);
+  useEffect(() => {
+    const onMsg = (e) => { if (e.source === frame.current?.contentWindow && e.data?.utd === 'nav') nav.current?.(String(e.data.label || '')); };
+    window.addEventListener('message', onMsg);
+    return () => window.removeEventListener('message', onMsg);
+  }, []);
   const pq = useAsync(() => get(`/evaluations/${id}/prototype${screen ? `?screen=${encodeURIComponent(screen)}` : ''}`), [id, screen]);
   const lst = useAsync(() => get(`/evaluations/${id}/prototypes`), [id]);
   const [busy, setBusy] = useState(false);
@@ -101,6 +124,19 @@ export default function Audit({ d }) {
   const screens = q.data.audit?.screens || [];
   const done = new Set((lst.data || []).map((x) => x.screen));
   const current = screen || screens[0] || '';
+  // Clic en el menú de la vista previa: muestra la propuesta de esa pantalla (y la genera si todavía no existe).
+  nav.current = async (label) => {
+    const target = bestScreen(label, screens, q.data.audit?.source?.screens);
+    if (!target) { toast(`«${label}» no es una de las pantallas capturadas de esta evaluación.`, 'error'); return; }
+    if (target === current || busy) return;
+    if (!done.has(target)) {
+      setBusy(true); setProgress(`Generando ${shortUrl(target)}…`);
+      try { await post(`/evaluations/${id}/prototype/generate`, { useAI, full, screen: target }); await lst.reload(); }
+      catch (e) { toast(e instanceof ApiError ? e.message : 'No se pudo generar esa pantalla.', 'error'); setBusy(false); setProgress(''); return; }
+      setBusy(false); setProgress('');
+    }
+    setScreen(target);
+  };
   const generateAll = async () => {
     setBusy(true); let ok = 0; const skipped = [];
     for (let i = 0; i < screens.length; i++) {
@@ -206,7 +242,7 @@ export default function Audit({ d }) {
           <div className="stack" style={{ marginTop: 16 }}>
             <p><span className={`badge ${proto.source === 'ia' ? 'good' : 'warn'}`}>{proto.source === 'ia' ? (proto.mode === 'textos' ? `IA redactó los textos · ${proto.model}` : `IA · ${proto.model}`) : 'Plantilla basada en hallazgos'}</span> <span className="muted small">Generada {new Date(proto.generatedAt).toLocaleString('es-EC')}</span></p>
             {proto.log.map((l, i) => <Notice key={i} tone="warn">{l}</Notice>)}
-            <iframe title="Vista previa de la interfaz propuesta" sandbox="allow-scripts" srcDoc={proto.html} style={{ width: '100%', height: 620, border: '1px solid var(--line)', borderRadius: 12, background: '#fff' }} />
+            <iframe ref={frame} title="Vista previa de la interfaz propuesta" sandbox="allow-scripts" srcDoc={proto.html} style={{ width: '100%', height: 620, border: '1px solid var(--line)', borderRadius: 12, background: '#fff' }} />
             <div className="table-wrap"><table>
               <thead><tr><th scope="col">Hallazgo</th><th scope="col">Cambio aplicado en la interfaz</th></tr></thead>
               <tbody>{proto.changes.map((c, i) => <tr key={i}><th scope="row">{c.findings.join(', ')}</th><td>{c.change}</td></tr>)}</tbody>

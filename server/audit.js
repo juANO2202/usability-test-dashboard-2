@@ -279,6 +279,15 @@ Reglas estrictas:
 - Mantén la misma finalidad de la pantalla; no agregues funciones que ningún hallazgo justifique.
 - Responde únicamente con el HTML, sin explicaciones ni bloques de código.`;
 
+// Los enlaces del menú de la propuesta no navegan (evitan el error de abrir «#» dentro del marco): avisan a la página
+// que la muestra, que cambia a la propuesta de esa pantalla. Los enlaces internos (#main) siguen funcionando.
+export const NAV_SCRIPT = `document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href^="#"]');if(!a)return;var id=a.getAttribute('href').slice(1);if(id&&document.getElementById(id))return;e.preventDefault();var t=(a.textContent||'').trim();if(t&&window.parent!==window)parent.postMessage({utd:'nav',label:t},'*');});`;
+export function withNavScript(html) {
+  if (html.includes("utd:'nav'")) return html;
+  const tag = `<script>${NAV_SCRIPT}</script>`;
+  return /<\/body>/i.test(html) ? html.replace(/<\/body>/i, `${tag}</body>`) : html + tag;
+}
+
 /** Antepone BASE_CSS al <head>: lo que escriba el modelo se aplica después y puede sobrescribirlo. */
 export function withBaseStyles(html) {
   const tag = `<style>/* base */${BASE_CSS}</style>`;
@@ -313,7 +322,7 @@ export function validateCopy(parsed, keys = Object.keys(DEFAULT_COPY)) {
   for (const k of keys) {
     const v = parsed?.[k];
     if (v == null || v === '') continue;
-    if (typeof v !== 'string' || v.trim().length < 4 || v.length > 140 || /[<>@]|\d|https?:|www\./i.test(v) || (k === 'ayuda' && !/cuenta/i.test(v))) { problems.push(k); continue; }
+    if (typeof v !== 'string' || v.trim().length < 4 || v.length > 140 || /[<>@]|\d|https?:|www\./i.test(v) || /idioma|viewport|accesibilidad|wcag|hallazgo|lang/i.test(v) || (k === 'ayuda' && !/cuenta/i.test(v))) { problems.push(k); continue; }
     out[k] = v.trim();
   }
   return { copy: out, problems };
@@ -372,5 +381,5 @@ export async function generatePrototype(bundle, audit, { useAI = true, full = fa
       if (v.ok) { html = withBaseStyles(v.html); source = 'ia'; mode = 'completo'; } else log.push(`Salida del modelo descartada: ${v.problems.join('; ')}. Se usó la plantilla basada en hallazgos.`);
     } catch (e) { log.push(`Error con el modelo: ${e.name === 'AbortError' ? 'tiempo de espera agotado' : e.message}. Se usó la plantilla basada en hallazgos.`); }
   } else if (useAI) log.push(`IA no disponible (${st.error || `modelo ${AI_CONFIG().model} no instalado`}); se usó la plantilla basada en hallazgos.`);
-  return { evaluationId: bundle.evaluation.id, screen: view.screen, generatedAt: new Date().toISOString(), source, mode, model: source === 'ia' ? AI_CONFIG().model : null, html, changes: base.changes, log, evidence: { systemPrompt: system || SYSTEM_COPY, input, response: raw } };
+  return { evaluationId: bundle.evaluation.id, screen: view.screen, generatedAt: new Date().toISOString(), source, mode, model: source === 'ia' ? AI_CONFIG().model : null, html: withNavScript(html), changes: base.changes, log, evidence: { systemPrompt: system || SYSTEM_COPY, input, response: raw } };
 }

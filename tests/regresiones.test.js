@@ -102,3 +102,18 @@ test('propuesta rápida: los textos de la IA se validan y no pueden inyectar HTM
   assert.ok(!out.html.includes('${'), 'sin interpolaciones sin resolver');
   assert.ok(out.html.includes('\u003c/script'));
 });
+
+test('propuesta: los enlaces del menú avisan a la página en vez de navegar', async () => {
+  const { withNavScript, NAV_SCRIPT } = await import('../server/audit.js');
+  const out = withNavScript('<html><body><a href="#">Usuarios</a></body></html>');
+  assert.ok(out.includes(NAV_SCRIPT) && out.indexOf('<script>') < out.indexOf('</body>'));
+  assert.equal(withNavScript(out), out, 'no se inyecta dos veces');
+  assert.ok(withNavScript('<p>x</p>').includes('postMessage'));
+});
+
+test('textos de la IA: se rechaza jerga técnica en lo que ve el usuario final', async () => {
+  const { validateCopy } = await import('../server/audit.js');
+  const v = validateCopy({ intro: 'Muestra tu agenda con la opción de cambiar el idioma.', ayudaCampo: 'Escribe el dato completo del campo.' }, ['intro', 'ayudaCampo']);
+  assert.deepEqual(v.problems, ['intro']);
+  assert.deepEqual(Object.keys(v.copy), ['ayudaCampo']);
+});
