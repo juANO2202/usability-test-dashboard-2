@@ -6,6 +6,8 @@ Proyecto integrador de Interacción Humano–Computador · Universidad Técnica 
 
 > **Aviso sobre los datos.** La aplicación incluye datos de **demostración ficticios** (insignia amarilla *DEMO*) para poder recorrer el flujo completo. No son resultados reales de usuarios. Se eliminan con un clic (*Evaluaciones → Quitar datos demo*) o con `npm run reset`. Los resultados reales del equipo se registran desde la interfaz.
 
+> **¿Por dónde empiezo?** La pantalla de **Inicio** ofrece dos caminos con los pasos numerados (A: evaluar una página existente; B: probar con usuarios) y te indica tu siguiente paso. El menú sigue el mismo orden: 1 · Analizar página → 2 · Evaluaciones → 3 · Resultados → 4 · Backlog con IA → 5 · Comparar.
+
 ## Integrantes y GitHub
 
 | Integrante | Usuario GitHub | Responsabilidad principal |
@@ -77,7 +79,7 @@ npm test            # 24 pruebas: métricas, API, IA simulada, revisión y expor
 2. Pestañas **Tareas** y **Participantes** (solo códigos, con consentimiento).
 3. **Registro**: éxito, tiempo, errores y satisfacción por participante y tarea. **SUS**: cuestionario con puntaje automático.
 4. **Hallazgos**: heurística de Nielsen, severidad 0–4, participantes afectados.
-5. **Dashboard**: indicadores, gráficos y filtros por evaluación y tarea.
+5. **Resultados** (menú «3 · Resultados»): indicadores, gráficos y filtros por evaluación y tarea.
 6. **Backlog con IA**: generar borrador → aceptar, editar o descartar → descargar `.md` y PDF.
 7. **Comparar** y **Trazabilidad**: inicial frente a final, y hallazgo → historia → mejora → validación.
 

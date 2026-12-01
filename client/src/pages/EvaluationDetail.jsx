@@ -19,7 +19,7 @@ export default function EvaluationDetail() {
           <p className="small"><Link to="/evaluaciones">Evaluaciones</Link> / </p>
           <h1>{d.evaluation.name} {d.evaluation.isDemo && <DemoBadge />}</h1>
         </div>
-        <div className="actions"><Link className="btn" to={`/?e=${id}`}>Ver dashboard</Link><Link className="btn primary" to={`/backlog?e=${id}`}>Backlog con IA</Link></div>
+        <div className="actions"><Link className="btn" to={`/resultados?e=${id}`}>Ver resultados</Link><Link className="btn primary" to={`/backlog?e=${id}`}>Backlog con IA</Link></div>
       </div>
       <nav className="tabs" aria-label="Secciones de la evaluación">
         {tabs.map(([to, label]) => <NavLink key={to} to={`/evaluaciones/${id}/${to}`}>{label}</NavLink>)}

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { NavLink, Route, Routes, useLocation, Navigate } from 'react-router-dom';
 import { ToastProvider, Button } from './components/ui.jsx';
+import Home from './pages/Home.jsx';
 import Dashboard from './pages/Dashboard.jsx';
 import Evaluations from './pages/Evaluations.jsx';
 import EvaluationDetail from './pages/EvaluationDetail.jsx';
@@ -9,15 +10,17 @@ import Backlog from './pages/Backlog.jsx';
 import Compare from './pages/Compare.jsx';
 import Traceability from './pages/Traceability.jsx';
 
+// El orden y la numeración siguen el flujo de trabajo (ver la pantalla de inicio).
 const LINKS = [
-  ['/', 'Dashboard', true],
-  ['/analizar', 'Analizar página'],
-  ['/evaluaciones', 'Evaluaciones'],
-  ['/backlog', 'Backlog con IA'],
-  ['/comparar', 'Comparar'],
+  ['/', 'Inicio', true],
+  ['/analizar', '1 · Analizar página'],
+  ['/evaluaciones', '2 · Evaluaciones'],
+  ['/resultados', '3 · Resultados'],
+  ['/backlog', '4 · Backlog con IA'],
+  ['/comparar', '5 · Comparar'],
   ['/trazabilidad', 'Trazabilidad'],
 ];
-const TITLES = { '/': 'Dashboard', '/evaluaciones': 'Evaluaciones', '/analizar': 'Analizar página', '/backlog': 'Backlog con IA', '/comparar': 'Comparar versiones', '/trazabilidad': 'Trazabilidad' };
+const TITLES = { '/': 'Inicio', '/resultados': 'Resultados', '/evaluaciones': 'Evaluaciones', '/analizar': 'Analizar página', '/backlog': 'Backlog con IA', '/comparar': 'Comparar versiones', '/trazabilidad': 'Trazabilidad' };
 
 export default function App() {
   const [open, setOpen] = useState(false);
@@ -45,7 +48,8 @@ export default function App() {
       </header>
       <main id="contenido" tabIndex={-1} ref={main} style={{ outline: 'none' }}>
         <Routes>
-          <Route path="/" element={<Dashboard />} />
+          <Route path="/" element={<Home />} />
+          <Route path="/resultados" element={<Dashboard />} />
           <Route path="/analizar" element={<Analyze />} />
           <Route path="/evaluaciones" element={<Evaluations />} />
           <Route path="/evaluaciones/:id/*" element={<EvaluationDetail />} />

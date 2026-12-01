@@ -40,7 +40,7 @@ export default function Dashboard() {
   if (!list.data.length) {
     return (
       <>
-        <div className="page-head"><div><h1>Dashboard</h1></div></div>
+        <div className="page-head"><div><h1>Resultados</h1></div></div>
         <Empty title="Aún no hay evaluaciones" action={<div className="actions" style={{ justifyContent: 'center' }}><Link className="btn primary" to="/evaluaciones?nueva=1">Crear mi primera evaluación</Link><Button loading={seeding} onClick={seed}>Cargar datos de demostración</Button></div>}>
           Crea una evaluación de usabilidad con sus tareas y participantes para ver métricas aquí, o carga datos ficticios de demostración para recorrer el flujo completo.
         </Empty>
@@ -57,7 +57,7 @@ export default function Dashboard() {
     <>
       <div className="page-head">
         <div>
-          <h1>Dashboard {ev?.isDemo && <DemoBadge />}</h1>
+          <h1>Resultados {ev?.isDemo && <DemoBadge />}</h1>
           <p>Resultados de la evaluación seleccionada: éxito, tiempos, errores, satisfacción y hallazgos.</p>
         </div>
         <div className="actions">
