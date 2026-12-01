@@ -7,6 +7,8 @@
 //  - Matriz Impacto × Esfuerzo para priorizar mejoras.
 // La propuesta de interfaz NO inventa cambios: cada mejora aplicada cita el hallazgo que la origina.
 import { HEURISTICS, SEVERITY, median } from '../shared/metrics.js';
+import { NAV_SCRIPT, withNavScript } from '../shared/navscript.js';
+export { NAV_SCRIPT, withNavScript };
 import { AI_CONFIG, ollamaChat, ollamaStatus } from './ai.js';
 
 export const WCAG_STATES = ['cumple', 'no cumple', 'no verificado'];
@@ -278,15 +280,6 @@ Reglas estrictas:
 - Etiquetas <label> asociadas a cada campo, contraste mínimo 4,5:1, objetivos táctiles de al menos 44 px, foco visible, lang="es".
 - Mantén la misma finalidad de la pantalla; no agregues funciones que ningún hallazgo justifique.
 - Responde únicamente con el HTML, sin explicaciones ni bloques de código.`;
-
-// Los enlaces del menú de la propuesta no navegan (evitan el error de abrir «#» dentro del marco): avisan a la página
-// que la muestra, que cambia a la propuesta de esa pantalla. Los enlaces internos (#main) siguen funcionando.
-export const NAV_SCRIPT = `document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href^="#"]');if(!a)return;var id=a.getAttribute('href').slice(1);if(id&&document.getElementById(id))return;e.preventDefault();var t=(a.textContent||'').trim();if(t&&window.parent!==window)parent.postMessage({utd:'nav',label:t},'*');});`;
-export function withNavScript(html) {
-  if (html.includes("utd:'nav'")) return html;
-  const tag = `<script>${NAV_SCRIPT}</script>`;
-  return /<\/body>/i.test(html) ? html.replace(/<\/body>/i, `${tag}</body>`) : html + tag;
-}
 
 /** Antepone BASE_CSS al <head>: lo que escriba el modelo se aplica después y puede sobrescribirlo. */
 export function withBaseStyles(html) {

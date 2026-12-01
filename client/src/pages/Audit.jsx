@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ApiError, download, get, post, put, useAsync } from '../api.js';
+import { withNavScript } from '../../../shared/navscript.js';
 import { Button, Empty, ErrorState, Icon, Loading, Notice, useToast } from '../components/ui.jsx';
 
 // Une una opción del menú de la propuesta («Usuarios», «Agenda») con la pantalla capturada que le corresponde.
@@ -242,7 +243,7 @@ export default function Audit({ d }) {
           <div className="stack" style={{ marginTop: 16 }}>
             <p><span className={`badge ${proto.source === 'ia' ? 'good' : 'warn'}`}>{proto.source === 'ia' ? (proto.mode === 'textos' ? `IA redactó los textos · ${proto.model}` : `IA · ${proto.model}`) : 'Plantilla basada en hallazgos'}</span> <span className="muted small">Generada {new Date(proto.generatedAt).toLocaleString('es-EC')}</span></p>
             {proto.log.map((l, i) => <Notice key={i} tone="warn">{l}</Notice>)}
-            <iframe ref={frame} title="Vista previa de la interfaz propuesta" sandbox="allow-scripts" srcDoc={proto.html} style={{ width: '100%', height: 620, border: '1px solid var(--line)', borderRadius: 12, background: '#fff' }} />
+            <iframe ref={frame} title="Vista previa de la interfaz propuesta" sandbox="allow-scripts" srcDoc={withNavScript(proto.html)} style={{ width: '100%', height: 620, border: '1px solid var(--line)', borderRadius: 12, background: '#fff' }} />
             <div className="table-wrap"><table>
               <thead><tr><th scope="col">Hallazgo</th><th scope="col">Cambio aplicado en la interfaz</th></tr></thead>
               <tbody>{proto.changes.map((c, i) => <tr key={i}><th scope="row">{c.findings.join(', ')}</th><td>{c.change}</td></tr>)}</tbody>
